@@ -1425,6 +1425,114 @@
     background: var(--surface-2);
     font-weight: 600;
   }
+  .tm {
+    display: inline-block;
+    min-width: 22px;
+    padding: 1px 6px;
+    margin-left: 4px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 12px;
+    color: #fff;
+    border-radius: 3px;
+  }
+  .tm-A,
+  .tmF-A {
+    background: #157c79;
+    fill: #157c79;
+  }
+  .tm-B,
+  .tmF-B {
+    background: #b08a2e;
+    fill: #b08a2e;
+  }
+  .tm-C,
+  .tmF-C {
+    background: #2f6fb3;
+    fill: #2f6fb3;
+  }
+  .tm-D,
+  .tmF-D {
+    background: #8a4fa6;
+    fill: #8a4fa6;
+  }
+  .chart .eq-line {
+    fill: none;
+    stroke-width: 2.2;
+  }
+  .chart .tmL-A {
+    stroke: #157c79;
+  }
+  .chart .tmL-B {
+    stroke: #b08a2e;
+  }
+  .chart .tmL-C {
+    stroke: #2f6fb3;
+  }
+  .chart .tmL-D {
+    stroke: #8a4fa6;
+  }
+  .chart .eq-dot.tmF-A {
+    fill: #157c79;
+  }
+  .chart .eq-dot.tmF-B {
+    fill: #b08a2e;
+  }
+  .chart .eq-dot.tmF-C {
+    fill: #2f6fb3;
+  }
+  .chart .eq-dot.tmF-D {
+    fill: #8a4fa6;
+  }
+  svg.eq-svg {
+    max-width: 1000px;
+  }
+  .ro-cycle {
+    max-width: 820px;
+  }
+  .ro-cycle tr.sel td {
+    background: var(--surface-2);
+    font-weight: 600;
+  }
+  .ro-cal {
+    table-layout: fixed;
+    min-width: 760px;
+  }
+  .ro-cal th:first-child,
+  .ro-cal td.ro-wk {
+    width: 70px;
+  }
+  .ro-cal td {
+    border: 1px solid var(--line);
+    height: 74px;
+  }
+  .ro-wk span {
+    display: block;
+    font-size: 11px;
+  }
+  .ro-day.out {
+    opacity: 0.45;
+  }
+  .ro-day.rest {
+    background: var(--surface-2);
+  }
+  .ro-day.today {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .ro-n {
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .ro-s {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .eq-table td .muted {
+    font-size: 11px;
+  }
   svg.fd-svg {
     max-width: 1000px;
   }
@@ -1724,6 +1832,12 @@
     </button>
     <button role="tab" data-tab="fpoids" aria-selected="false">
       Poids des fardeaux
+    </button>
+    <button role="tab" data-tab="rotation" aria-selected="false">
+      Rotation
+    </button>
+    <button role="tab" data-tab="equipes" aria-selected="false">
+      Résultat par équipe
     </button>
     <button role="tab" data-tab="csaisie" aria-selected="false">
       Saisie chauffe billettes
@@ -2561,6 +2675,65 @@
         </div>
       </div>
       <div class="scroll" id="caTable"></div>
+    </div>
+  </section>
+
+  <section data-panel="rotation" class="stack" hidden>
+    <div class="panel stack">
+      <div
+        class="row"
+        style="justify-content: space-between; align-items: flex-end"
+      >
+        <div>
+          <h2>Rotation des équipes</h2>
+          <p class="hint">
+            Lundi : repos. Du mardi au dimanche : poste de jour 8h-20h et poste
+            de nuit 20h-8h, la première équipe du mardi au jeudi, la seconde du
+            vendredi au dimanche. Cycle de 4 semaines ; la semaine du mardi 1er
+            décembre 2026 est la semaine 1 du cycle.
+          </p>
+        </div>
+        <div class="row">
+          <button class="btn" id="roPrev" aria-label="Mois précédent">
+            ◀
+          </button>
+          <strong
+            id="roMonth"
+            style="min-width: 140px; text-align: center"
+          ></strong>
+          <button class="btn" id="roNext" aria-label="Mois suivant">▶</button>
+          <button class="btn" id="roToday">Aujourd'hui</button>
+        </div>
+      </div>
+      <div id="roCycle"></div>
+      <div class="scroll" id="roCal"></div>
+    </div>
+  </section>
+
+  <section data-panel="equipes" class="stack" hidden>
+    <div class="panel stack">
+      <div
+        class="row"
+        style="justify-content: space-between; align-items: flex-end"
+      >
+        <div>
+          <h2>Résultat par équipe</h2>
+          <p class="hint" id="eqSub"></p>
+        </div>
+        <div class="row">
+          <button class="btn" id="eqLast12">12 dernières semaines</button>
+          <button class="btn" id="eqYear">Année</button>
+          <label class="f">Du<input type="date" id="eqFrom" /></label>
+          <label class="f">Au<input type="date" id="eqTo" /></label>
+          <button class="btn" id="eqCopy">Copier pour Excel</button>
+        </div>
+      </div>
+      <div class="kpis" id="eqKpis"></div>
+    </div>
+    <div class="panel stack">
+      <h2 class="cr-h">Taux de marche par équipe et par semaine</h2>
+      <div id="eqChart"></div>
+      <div class="scroll" id="eqTable"></div>
     </div>
   </section>
 
@@ -13480,6 +13653,8 @@
         tab === "fpoids" ||
         tab === "csaisie" ||
         tab === "canalyse" ||
+        tab === "rotation" ||
+        tab === "equipes" ||
         tab === "cr" ||
         tab === "home" ||
         tab === "nc" ||
@@ -13497,6 +13672,8 @@
       if (tab === "fpoids") renderFardPoids();
       if (tab === "csaisie") renderChSaisie();
       if (tab === "canalyse") renderChAnalyse();
+      if (tab === "rotation") renderRotation();
+      if (tab === "equipes") renderEquipes();
       if (tab === "kpi") renderKpiCfg();
       if (tab === "nc") renderNC();
       if (tab === "secu") renderSecu();
@@ -16184,6 +16361,523 @@
       }
     });
 
+    // ---------- Rotation des équipes (cycle de 4 semaines, lundi repos) ----------
+    // semaine 1 du cycle = semaine du mardi 1er décembre 2026, appliquée aussi en arrière
+    var ROT_TEAMS = ["A", "B", "C", "D"],
+      ROT_REF = new Date(2026, 11, 1, 12).getTime(),
+      // [jour mar-jeu, jour ven-dim], [nuit mar-jeu, nuit ven-dim]
+      ROT_CYCLE = [
+        { day: ["A", "C"], night: ["B", "D"] },
+        { day: ["B", "D"], night: ["C", "A"] },
+        { day: ["C", "A"], night: ["D", "B"] },
+        { day: ["D", "B"], night: ["A", "C"] },
+      ];
+    function rotKeyDate(key) {
+      var p = key.split("-");
+      return new Date(+p[0], +p[1] - 1, +p[2], 12);
+    }
+    function rotKey(d) {
+      return (
+        d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+      );
+    }
+    function rotAddDays(key, n) {
+      var d = rotKeyDate(key);
+      d.setDate(d.getDate() + n);
+      return rotKey(d);
+    }
+    function rotWeekIdx(key) {
+      var d = rotKeyDate(key),
+        dow = d.getDay();
+      if (dow === 1) return null;
+      var tue = new Date(
+          d.getFullYear(),
+          d.getMonth(),
+          d.getDate() - ((dow + 5) % 7),
+          12,
+        ),
+        w = Math.round((tue.getTime() - ROT_REF) / (7 * 864e5));
+      return ((w % 4) + 4) % 4;
+    }
+    // équipes d'une journée de production (jour 8h-20h, nuit 20h-8h le lendemain) ; null le lundi (repos)
+    function rotTeams(key) {
+      var w = rotWeekIdx(key);
+      if (w == null) return null;
+      var dow = rotKeyDate(key).getDay(),
+        half = dow >= 2 && dow <= 4 ? 0 : 1;
+      return {
+        day: ROT_CYCLE[w].day[half],
+        night: ROT_CYCLE[w].night[half],
+        w: w,
+      };
+    }
+    function rotChip(t) {
+      return '<span class="tm tm-' + t + '">' + t + "</span>";
+    }
+    function renderRotation() {
+      if (ui.roMonth == null) {
+        var n = prodDay(Date.now());
+        ui.roMonth = new Date(n.getFullYear(), n.getMonth(), 1).getTime();
+      }
+      var m0 = new Date(ui.roMonth),
+        y = m0.getFullYear(),
+        mo = m0.getMonth(),
+        today = rotKey(prodDay(Date.now())),
+        curW = rotWeekIdx(today);
+      if (curW == null) curW = rotWeekIdx(rotAddDays(today, 1));
+      $("roMonth").textContent = MONTHS[mo] + " " + y;
+      $("roCycle").innerHTML =
+        '<table class="ro-cycle"><thead><tr><th>Cycle</th><th>Jour 8h-20h · mar-jeu</th><th>Jour 8h-20h · ven-dim</th><th>Nuit 20h-8h · mar-jeu</th><th>Nuit 20h-8h · ven-dim</th></tr></thead><tbody>' +
+        ROT_CYCLE.map(function (c, i) {
+          return (
+            "<tr" +
+            (i === curW ? ' class="sel"' : "") +
+            "><td>Semaine " +
+            (i + 1) +
+            (i === curW ? " <em>(en cours)</em>" : "") +
+            "</td><td>" +
+            rotChip(c.day[0]) +
+            "</td><td>" +
+            rotChip(c.day[1]) +
+            "</td><td>" +
+            rotChip(c.night[0]) +
+            "</td><td>" +
+            rotChip(c.night[1]) +
+            "</td></tr>"
+          );
+        }).join("") +
+        "</tbody></table>";
+      var first = new Date(y, mo, 1, 12),
+        start = new Date(y, mo, 1 - ((first.getDay() + 6) % 7), 12),
+        h =
+          '<table class="ro-cal"><thead><tr><th>Sem.</th>' +
+          [
+            "Lundi",
+            "Mardi",
+            "Mercredi",
+            "Jeudi",
+            "Vendredi",
+            "Samedi",
+            "Dimanche",
+          ]
+            .map(function (d) {
+              return "<th>" + d + "</th>";
+            })
+            .join("") +
+          "</tr></thead><tbody>";
+      for (var wk = 0; wk < 6; wk++) {
+        var ws = new Date(
+          start.getFullYear(),
+          start.getMonth(),
+          start.getDate() + wk * 7,
+          12,
+        );
+        if (wk > 0 && ws.getMonth() !== mo) break;
+        var wi = rotWeekIdx(rotAddDays(rotKey(ws), 1));
+        h +=
+          '<tr><td class="ro-wk">S' +
+          isoWeek(ws) +
+          '<span class="muted">cycle ' +
+          (wi + 1) +
+          "</span></td>";
+        for (var dd = 0; dd < 7; dd++) {
+          var d = new Date(
+              ws.getFullYear(),
+              ws.getMonth(),
+              ws.getDate() + dd,
+              12,
+            ),
+            k = rotKey(d),
+            T = rotTeams(k),
+            cls =
+              (d.getMonth() !== mo ? " out" : "") +
+              (k === today ? " today" : "") +
+              (T ? "" : " rest");
+          h +=
+            '<td class="ro-day' +
+            cls +
+            '"><div class="ro-n">' +
+            d.getDate() +
+            "</div>" +
+            (T
+              ? '<div class="ro-s"><span class="muted">Jour</span>' +
+                rotChip(T.day) +
+                '</div><div class="ro-s"><span class="muted">Nuit</span>' +
+                rotChip(T.night) +
+                "</div>"
+              : '<div class="ro-s muted">Repos</div>') +
+            "</td>";
+        }
+        h += "</tr>";
+      }
+      $("roCal").innerHTML = h + "</tbody></table>";
+    }
+    $("roPrev").addEventListener("click", function () {
+      var d = new Date(ui.roMonth);
+      ui.roMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime();
+      renderRotation();
+    });
+    $("roNext").addEventListener("click", function () {
+      var d = new Date(ui.roMonth);
+      ui.roMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+      renderRotation();
+    });
+    $("roToday").addEventListener("click", function () {
+      ui.roMonth = null;
+      renderRotation();
+    });
+
+    // ---------- Résultat par équipe : taux de marche par poste, regroupé par semaine ----------
+    // poste de 12 h ; ouverture du poste = 12 h × (ouverture de la journée / 24 h) quand elle est connue.
+    // Arrêts pris comme pour le taux de marche journalier (hors 51 cycle et 26 manque billettes).
+    function eqShifts(fromKey, toKey) {
+      var out = [];
+      for (var k = fromKey; k <= toKey; k = rotAddDays(k, 1)) {
+        var T = rotTeams(k);
+        if (!T) continue;
+        var d = rotKeyDate(k),
+          y = d.getFullYear(),
+          mo = d.getMonth(),
+          dd = d.getDate(),
+          a = new Date(y, mo, dd, DAY_START_HOUR).getTime(),
+          mid = new Date(y, mo, dd, DAY_START_HOUR + 12).getTime(),
+          b = new Date(y, mo, dd + 1, DAY_START_HOUR).getTime(),
+          v = prodGet(k),
+          open = v.ouverture,
+          any = stopTimeIn(a, b) + stopTimeIn(a, b, true) > 0;
+        if (open == null && !any) continue; // journée sans données
+        if (open === 0) continue; // journée sans ouverture
+        var ratio = open == null ? 1 : Math.min(1, open / 1440);
+        [
+          [T.day, a, mid, "jour"],
+          [T.night, mid, b, "nuit"],
+        ].forEach(function (s) {
+          var openMs = (s[2] - s[1]) * ratio,
+            stopMs = Math.min(openMs, stopTimeIn(s[1], s[2]));
+          out.push({
+            key: k,
+            team: s[0],
+            kind: s[3],
+            open: openMs,
+            stop: stopMs,
+            a: s[1],
+          });
+        });
+      }
+      return out;
+    }
+    function eqWeekKey(key) {
+      var d = rotKeyDate(key);
+      return rotKey(
+        new Date(
+          d.getFullYear(),
+          d.getMonth(),
+          d.getDate() - ((d.getDay() + 6) % 7),
+          12,
+        ),
+      );
+    }
+    function eqRange() {
+      var today = rotKey(prodDay(Date.now()));
+      if (!ui.eqTo) ui.eqTo = today;
+      if (!ui.eqFrom) ui.eqFrom = eqWeekKey(rotAddDays(ui.eqTo, -7 * 11));
+    }
+    var eqLastRows = [];
+    function eqTaux(o) {
+      return o && o.open ? (o.open - o.stop) / o.open : null;
+    }
+    function eqPct(t) {
+      return t == null ? "—" : kpiSpan("taux", t * 100, pct(t));
+    }
+    function renderEquipes() {
+      eqRange();
+      var ae = document.activeElement;
+      if (!(ae && ae.id === "eqFrom")) $("eqFrom").value = ui.eqFrom;
+      if (!(ae && ae.id === "eqTo")) $("eqTo").value = ui.eqTo;
+      var sh = eqShifts(ui.eqFrom, ui.eqTo),
+        weeks = {},
+        tot = {};
+      ROT_TEAMS.forEach(function (t) {
+        tot[t] = { open: 0, stop: 0, n: 0 };
+      });
+      tot.all = { open: 0, stop: 0, n: 0 };
+      sh.forEach(function (s) {
+        var wk = eqWeekKey(s.key),
+          W = (weeks[wk] = weeks[wk] || {
+            all: { open: 0, stop: 0, n: 0 },
+            days: {},
+          });
+        [s.team, "all"].forEach(function (t) {
+          var o = (W[t] = W[t] || { open: 0, stop: 0, n: 0 });
+          o.open += s.open;
+          o.stop += s.stop;
+          o.n++;
+          tot[t].open += s.open;
+          tot[t].stop += s.stop;
+          tot[t].n++;
+        });
+        var ro = (W.roles = W.roles || {});
+        ro[s.team] = ro[s.team] || {};
+        ro[s.team][s.kind] = 1;
+      });
+      var wks = Object.keys(weeks).sort();
+      $("eqSub").textContent =
+        "Du " +
+        frDay(ui.eqFrom) +
+        " au " +
+        frDay(ui.eqTo) +
+        " · " +
+        sh.length +
+        " poste(s) de 12 h avec données · taux de marche = (ouverture du poste − arrêts) / ouverture du poste, hors 51 cycle et 26 manque billettes";
+      $("eqKpis").innerHTML = ROT_TEAMS.concat(["all"])
+        .map(function (t) {
+          var o = tot[t],
+            tx = eqTaux(o),
+            st = kpiState("taux", tx == null ? null : tx * 100);
+          return (
+            '<div class="kpi' +
+            (st ? " " + st.cls : "") +
+            '"><div class="l">' +
+            (t === "all" ? "Toutes équipes" : "Équipe " + rotChip(t)) +
+            '</div><div class="v">' +
+            (tx == null ? "—" : pct(tx)) +
+            '</div><div class="muted">' +
+            o.n +
+            " poste(s) · " +
+            fmtHM(o.stop) +
+            " d'arrêt</div></div>"
+          );
+        })
+        .join("");
+      // courbes par équipe
+      if (wks.length >= 2) {
+        var W0 = 1000,
+          H0 = 280,
+          L = 46,
+          R = 16,
+          T0 = 16,
+          B0 = 34,
+          cw = W0 - L - R,
+          chh = H0 - T0 - B0,
+          lo = 1;
+        wks.forEach(function (w) {
+          ROT_TEAMS.forEach(function (t) {
+            var tx = eqTaux(weeks[w][t]);
+            if (tx != null && tx < lo) lo = tx;
+          });
+        });
+        lo = Math.max(0, Math.floor((lo - 0.02) * 10) / 10);
+        var X = function (i) {
+            return (
+              L + (wks.length === 1 ? cw / 2 : (i / (wks.length - 1)) * cw)
+            );
+          },
+          Y = function (v) {
+            return T0 + chh - ((v - lo) / (1 - lo)) * chh;
+          },
+          s =
+            '<svg class="chart eq-svg" viewBox="0 0 ' +
+            W0 +
+            " " +
+            H0 +
+            '" role="img" aria-label="Taux de marche par équipe et par semaine">';
+        for (var g = lo; g <= 1.0001; g += 0.1)
+          s +=
+            '<line class="grid" x1="' +
+            L +
+            '" x2="' +
+            (W0 - R) +
+            '" y1="' +
+            Y(g) +
+            '" y2="' +
+            Y(g) +
+            '" /><text x="' +
+            (L - 6) +
+            '" y="' +
+            (Y(g) + 4) +
+            '" text-anchor="end">' +
+            Math.round(g * 100) +
+            " %</text>";
+        var every = Math.ceil(wks.length / 18);
+        wks.forEach(function (w, i) {
+          if (i % every === 0)
+            s +=
+              '<text x="' +
+              X(i) +
+              '" y="' +
+              (H0 - 12) +
+              '" text-anchor="middle">S' +
+              isoWeek(rotKeyDate(w)) +
+              "</text>";
+        });
+        ROT_TEAMS.forEach(function (t) {
+          var pts = [];
+          wks.forEach(function (w, i) {
+            var tx = eqTaux(weeks[w][t]);
+            if (tx != null) pts.push([X(i), Y(tx), w, tx]);
+          });
+          s +=
+            '<polyline class="eq-line tmL-' +
+            t +
+            '" points="' +
+            pts
+              .map(function (p) {
+                return p[0].toFixed(1) + "," + p[1].toFixed(1);
+              })
+              .join(" ") +
+            '" />';
+          pts.forEach(function (p) {
+            s +=
+              '<circle class="eq-dot tmF-' +
+              t +
+              '" cx="' +
+              p[0].toFixed(1) +
+              '" cy="' +
+              p[1].toFixed(1) +
+              '" r="3.5"><title>Équipe ' +
+              t +
+              " · semaine " +
+              isoWeek(rotKeyDate(p[2])) +
+              " : " +
+              pct(p[3]) +
+              "</title></circle>";
+          });
+        });
+        $("eqChart").innerHTML =
+          s +
+          "</svg>" +
+          '<div class="ch-legend">' +
+          ROT_TEAMS.map(function (t) {
+            return (
+              '<span><i class="ch-k tmF-' + t + '"></i>Équipe ' + t + "</span>"
+            );
+          }).join("") +
+          "</div>";
+      } else $("eqChart").innerHTML = "";
+      eqLastRows = wks.map(function (w) {
+        return { w: w, W: weeks[w] };
+      });
+      $("eqTable").innerHTML = wks.length
+        ? '<table class="eq-table"><thead><tr><th>Semaine</th><th>Cycle</th>' +
+          ROT_TEAMS.map(function (t) {
+            return '<th class="num">Équipe ' + rotChip(t) + "</th>";
+          }).join("") +
+          '<th class="num">Toutes équipes</th></tr></thead><tbody>' +
+          wks
+            .slice()
+            .reverse()
+            .map(function (w) {
+              var Wk = weeks[w],
+                wi = rotWeekIdx(rotAddDays(w, 1));
+              return (
+                "<tr><td>S" +
+                isoWeek(rotKeyDate(w)) +
+                ' <span class="muted">du ' +
+                frDay(w).slice(0, 5) +
+                "</span></td><td>" +
+                (wi + 1) +
+                "</td>" +
+                ROT_TEAMS.map(function (t) {
+                  var o = Wk[t],
+                    ro = (Wk.roles && Wk.roles[t]) || {};
+                  return (
+                    '<td class="num" title="' +
+                    (o
+                      ? o.n +
+                        " poste(s) de " +
+                        Object.keys(ro).join(" et ") +
+                        ", " +
+                        fmtHM(o.stop) +
+                        " d'arrêt"
+                      : "") +
+                    '">' +
+                    (o ? eqPct(eqTaux(o)) : "—") +
+                    (o
+                      ? '<div class="muted">' +
+                        Object.keys(ro).join(" / ") +
+                        "</div>"
+                      : "") +
+                    "</td>"
+                  );
+                }).join("") +
+                '<td class="num"><strong>' +
+                eqPct(eqTaux(Wk.all)) +
+                "</strong></td></tr>"
+              );
+            })
+            .join("") +
+          '</tbody><tfoot><tr><td colspan="2">Période</td>' +
+          ROT_TEAMS.map(function (t) {
+            return '<td class="num">' + eqPct(eqTaux(tot[t])) + "</td>";
+          }).join("") +
+          '<td class="num"><strong>' +
+          eqPct(eqTaux(tot.all)) +
+          "</strong></td></tr></tfoot></table>"
+        : '<div class="empty">Aucun poste avec des arrêts ou une production saisie sur cette période.</div>';
+    }
+    $("eqFrom").addEventListener("change", function () {
+      ui.eqFrom = this.value || ui.eqFrom;
+      if (ui.eqTo < ui.eqFrom) ui.eqTo = ui.eqFrom;
+      renderEquipes();
+    });
+    $("eqTo").addEventListener("change", function () {
+      ui.eqTo = this.value || ui.eqTo;
+      if (ui.eqTo < ui.eqFrom) ui.eqFrom = ui.eqTo;
+      renderEquipes();
+    });
+    $("eqLast12").addEventListener("click", function () {
+      ui.eqTo = rotKey(prodDay(Date.now()));
+      ui.eqFrom = eqWeekKey(rotAddDays(ui.eqTo, -7 * 11));
+      renderEquipes();
+    });
+    $("eqYear").addEventListener("click", function () {
+      ui.eqTo = rotKey(prodDay(Date.now()));
+      ui.eqFrom = ui.eqTo.slice(0, 4) + "-01-01";
+      renderEquipes();
+    });
+    $("eqCopy").addEventListener("click", function () {
+      var L = [
+        ["Semaine", "Début", "Cycle"]
+          .concat(
+            ROT_TEAMS.map(function (t) {
+              return "Équipe " + t + " (%)";
+            }),
+          )
+          .concat(["Toutes équipes (%)"])
+          .join("\t"),
+      ];
+      eqLastRows.forEach(function (r) {
+        L.push(
+          [
+            "S" + isoWeek(rotKeyDate(r.w)),
+            frDay(r.w),
+            rotWeekIdx(rotAddDays(r.w, 1)) + 1,
+          ]
+            .concat(
+              ROT_TEAMS.concat(["all"]).map(function (t) {
+                var tx = eqTaux(r.W[t]);
+                return tx == null
+                  ? ""
+                  : (tx * 100).toFixed(1).replace(".", ",");
+              }),
+            )
+            .join("\t"),
+        );
+      });
+      try {
+        navigator.clipboard.writeText(L.join("\n")).then(
+          function () {
+            toast("Tableau copié : collez dans Excel");
+          },
+          function () {
+            toast("Copie refusée par le navigateur");
+          },
+        );
+      } catch (e) {
+        toast("Copie refusée par le navigateur");
+      }
+    });
+
     var HOME_MENU = [
       [
         "Saisie",
@@ -16220,6 +16914,10 @@
             "Répartition des poids par rapport à la cible, sous-poids et sur-poids",
           ],
           [
+            "equipes",
+            "Taux de marche par équipe et par semaine, selon la rotation",
+          ],
+          [
             "canalyse",
             "Températures de défournement et d'enfournement par journée, arrêts four",
           ],
@@ -16238,6 +16936,7 @@
           ],
           ["actview", "Toutes les actions : retards, pilotes, clôture"],
           ["rex", "Retours d'expérience"],
+          ["rotation", "Calendrier de rotation des équipes A, B, C, D"],
           ["nc", "Fardeaux non conformes : saisie, fiches PDF, statistiques"],
         ],
       ],
