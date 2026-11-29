@@ -2723,9 +2723,17 @@
         <div class="row">
           <button class="btn" id="eqLast12">12 dernières semaines</button>
           <button class="btn" id="eqYear">Année</button>
+          <button class="btn" id="eqWkPrev" aria-label="Semaine précédente">
+            ◀
+          </button>
+          <label class="f">Semaine<input type="week" id="eqWeek" /></label>
+          <button class="btn" id="eqWkNext" aria-label="Semaine suivante">
+            ▶
+          </button>
           <label class="f">Du<input type="date" id="eqFrom" /></label>
           <label class="f">Au<input type="date" id="eqTo" /></label>
           <button class="btn" id="eqCopy">Copier pour Excel</button>
+          <button class="btn primary" id="eqPdf">Exporter en PDF</button>
         </div>
       </div>
       <div class="kpis" id="eqKpis"></div>
@@ -2734,6 +2742,10 @@
       <h2 class="cr-h">Taux de marche par équipe et par semaine</h2>
       <div id="eqChart"></div>
       <div class="scroll" id="eqTable"></div>
+    </div>
+    <div class="panel stack" id="eqDetailBox" hidden>
+      <h2 class="cr-h" id="eqDetailTitle">Détail des postes</h2>
+      <div class="scroll" id="eqDetail"></div>
     </div>
   </section>
 
@@ -2938,6 +2950,13 @@
       >
         <h2>Statistiques</h2>
         <div class="row">
+          <button class="btn" id="ncWkPrev" aria-label="Semaine précédente">
+            ◀
+          </button>
+          <label class="f">Semaine<input type="week" id="ncWeek" /></label>
+          <button class="btn" id="ncWkNext" aria-label="Semaine suivante">
+            ▶
+          </button>
           <label class="f">Du<input type="date" id="ncFrom" /></label>
           <label class="f">Au<input type="date" id="ncTo" /></label>
           <label class="f">Équipe<select id="ncTeam"></select></label>
@@ -9002,6 +9021,7 @@
         ae = document.activeElement;
       if (!(ae && ae.id === "ncFrom")) $("ncFrom").value = r.a;
       if (!(ae && ae.id === "ncTo")) $("ncTo").value = r.b;
+      wkShow("nc", r.a, r.b);
       function opts(id, list, cur, all) {
         $(id).innerHTML =
           '<option value="">' +
@@ -9907,7 +9927,8 @@
         .filter(Boolean)
         .join(" · ");
       var head =
-        '<div class="hd"><div class="brand">RIVA</div><h1>Produits non conformes</h1><div class="per">Période du ' +
+        '<div class="hd"><div class="brand">RIVA</div><h1>Produits non conformes</h1><div class="per">' +
+        (wkLabel(r.a, r.b) ? wkLabel(r.a, r.b) + " · du " : "Période du ") +
         frDay(r.a) +
         " au " +
         frDay(r.b) +
@@ -9926,7 +9947,14 @@
         " · Arrêts de production RIVA</div>";
       b.disabled = true;
       b.textContent = "Préparation du PDF…";
-      rivaMakePdf(body, "Non-conformes_" + r.a + "_" + r.b + ".pdf")
+      rivaMakePdf(
+        body,
+        "Non-conformes_" +
+          (wkOf(r.a, r.b)
+            ? wkOf(r.a, r.b).replace("-W", "_S")
+            : r.a + "_" + r.b) +
+          ".pdf",
+      )
         .catch(function () {
           toast(
             "Le PDF n'a pas pu être généré (bibliothèque PDF inaccessible sur ce réseau).",
@@ -16566,6 +16594,86 @@
       }
       return out;
     }
+    // semaines ISO : valeur « AAAA-Wnn » des champs semaine <-> lundi .. dimanche
+    function wkVal(key) {
+      var d = rotKeyDate(key),
+        th = new Date(
+          d.getFullYear(),
+          d.getMonth(),
+          d.getDate() + 3 - ((d.getDay() + 6) % 7),
+          12,
+        );
+      return th.getFullYear() + "-W" + pad(isoWeek(d));
+    }
+    function wkRange(val) {
+      var m = String(val || "").match(/^(\d{4})-W(\d{1,2})$/);
+      if (!m) return null;
+      var j4 = new Date(+m[1], 0, 4, 12),
+        mon = new Date(
+          +m[1],
+          0,
+          4 - ((j4.getDay() + 6) % 7) + (+m[2] - 1) * 7,
+          12,
+        ),
+        a = rotKey(mon);
+      return { a: a, b: rotAddDays(a, 6) };
+    }
+    function wkOf(a, b) {
+      return a && rotKeyDate(a).getDay() === 1 && rotAddDays(a, 6) === b
+        ? wkVal(a)
+        : "";
+    }
+    function wkLabel(a, b) {
+      var v = wkOf(a, b);
+      return v ? "Semaine " + +v.slice(6) + " " + v.slice(0, 4) : "";
+    }
+    // branche un sélecteur de semaine (◀ champ ▶) sur une période (getter / setter)
+    function wkWire(px, get, set) {
+      function go(r) {
+        if (r) set(r.a, r.b);
+      }
+      $(px + "Week").addEventListener("change", function () {
+        go(wkRange(this.value));
+      });
+      [
+        [px + "WkPrev", -7],
+        [px + "WkNext", 7],
+      ].forEach(function (x) {
+        $(x[0]).addEventListener("click", function () {
+          // semaine affichée : semaine précédente / suivante ; sinon semaine de la date de fin
+          var r = get(),
+            a = wkOf(r.a, r.b) ? rotAddDays(r.a, x[1]) : eqWeekKey(r.b || r.a);
+          set(a, rotAddDays(a, 6));
+        });
+      });
+    }
+    function wkShow(px, a, b) {
+      var ae = document.activeElement;
+      if (!(ae && ae.id === px + "Week")) $(px + "Week").value = wkOf(a, b);
+    }
+    wkWire(
+      "eq",
+      function () {
+        eqRange();
+        return { a: ui.eqFrom, b: ui.eqTo };
+      },
+      function (a, b) {
+        ui.eqFrom = a;
+        ui.eqTo = b;
+        renderEquipes();
+      },
+    );
+    wkWire(
+      "nc",
+      function () {
+        return ncRange();
+      },
+      function (a, b) {
+        ui.ncFrom = a;
+        ui.ncTo = b;
+        renderNCStats();
+      },
+    );
     function eqWeekKey(key) {
       var d = rotKeyDate(key);
       return rotKey(
@@ -16582,7 +16690,8 @@
       if (!ui.eqTo) ui.eqTo = today;
       if (!ui.eqFrom) ui.eqFrom = eqWeekKey(rotAddDays(ui.eqTo, -7 * 11));
     }
-    var eqLastRows = [];
+    var eqLastRows = [],
+      eqLastShifts = [];
     function eqTaux(o) {
       return o && o.open ? (o.open - o.stop) / o.open : null;
     }
@@ -16594,6 +16703,7 @@
       var ae = document.activeElement;
       if (!(ae && ae.id === "eqFrom")) $("eqFrom").value = ui.eqFrom;
       if (!(ae && ae.id === "eqTo")) $("eqTo").value = ui.eqTo;
+      wkShow("eq", ui.eqFrom, ui.eqTo);
       var sh = eqShifts(ui.eqFrom, ui.eqTo),
         weeks = {},
         tot = {};
@@ -16757,6 +16867,50 @@
       eqLastRows = wks.map(function (w) {
         return { w: w, W: weeks[w] };
       });
+      // détail poste par poste quand la période tient sur une semaine
+      var oneWeek = rotAddDays(ui.eqFrom, 6) >= ui.eqTo;
+      $("eqDetailBox").hidden = !oneWeek;
+      eqLastShifts = oneWeek ? sh : [];
+      $("eqDetailTitle").textContent =
+        "Détail des postes" +
+        (wkLabel(ui.eqFrom, ui.eqTo)
+          ? " · " + wkLabel(ui.eqFrom, ui.eqTo)
+          : "");
+      if (oneWeek)
+        $("eqDetail").innerHTML = sh.length
+          ? '<table><thead><tr><th>Journée</th><th>Poste</th><th>Équipe</th><th class="num">Ouverture</th><th class="num">Arrêts</th><th class="num">Taux de marche</th></tr></thead><tbody>' +
+            sh
+              .map(function (x) {
+                var d = rotKeyDate(x.key);
+                return (
+                  "<tr><td>" +
+                  [
+                    "dimanche",
+                    "lundi",
+                    "mardi",
+                    "mercredi",
+                    "jeudi",
+                    "vendredi",
+                    "samedi",
+                  ][d.getDay()] +
+                  " " +
+                  frDay(x.key) +
+                  "</td><td>" +
+                  (x.kind === "jour" ? "Jour 8h-20h" : "Nuit 20h-8h") +
+                  "</td><td>" +
+                  rotChip(x.team) +
+                  '</td><td class="num">' +
+                  fmtHM(x.open) +
+                  '</td><td class="num">' +
+                  fmtHM(x.stop) +
+                  '</td><td class="num">' +
+                  eqPct(eqTaux(x)) +
+                  "</td></tr>"
+                );
+              })
+              .join("") +
+            "</tbody></table>"
+          : '<div class="empty">Aucun poste avec données sur cette semaine.</div>';
       $("eqTable").innerHTML = wks.length
         ? '<table class="eq-table"><thead><tr><th>Semaine</th><th>Cycle</th>' +
           ROT_TEAMS.map(function (t) {
@@ -16835,6 +16989,52 @@
       ui.eqFrom = ui.eqTo.slice(0, 4) + "-01-01";
       renderEquipes();
     });
+    $("eqPdf").addEventListener("click", function () {
+      var b = this,
+        lab = wkLabel(ui.eqFrom, ui.eqTo),
+        head =
+          '<div class="hd"><div class="brand">RIVA</div><h1>Résultat par équipe</h1><div class="per">' +
+          (lab ? lab + " · du " : "Période du ") +
+          frDay(ui.eqFrom) +
+          " au " +
+          frDay(ui.eqTo) +
+          "</div></div>",
+        body =
+          head +
+          '<div class="nc-pdf"><div class="kpis">' +
+          $("eqKpis").innerHTML +
+          "</div><h3>Taux de marche par équipe et par semaine</h3>" +
+          $("eqChart").innerHTML +
+          $("eqTable").innerHTML +
+          ($("eqDetailBox").hidden
+            ? ""
+            : "<h3>" +
+              esc($("eqDetailTitle").textContent) +
+              "</h3>" +
+              $("eqDetail").innerHTML) +
+          '</div><div class="foot">Taux de marche = (ouverture du poste − arrêts) / ouverture du poste, hors 51 cycle et 26 manque billettes · Document établi le ' +
+          new Date().toLocaleDateString("fr-FR") +
+          " · Arrêts de production RIVA</div>";
+      b.disabled = true;
+      b.textContent = "Préparation du PDF…";
+      rivaMakePdf(
+        body,
+        "Resultat-equipes_" +
+          (wkOf(ui.eqFrom, ui.eqTo)
+            ? wkOf(ui.eqFrom, ui.eqTo).replace("-W", "_S")
+            : ui.eqFrom + "_" + ui.eqTo) +
+          ".pdf",
+      )
+        .catch(function () {
+          toast(
+            "Le PDF n'a pas pu être généré (bibliothèque PDF inaccessible sur ce réseau).",
+          );
+        })
+        .then(function () {
+          b.disabled = false;
+          b.textContent = "Exporter en PDF";
+        });
+    });
     $("eqCopy").addEventListener("click", function () {
       var L = [
         ["Semaine", "Début", "Cycle"]
@@ -16846,24 +17046,68 @@
           .concat(["Toutes équipes (%)"])
           .join("\t"),
       ];
-      eqLastRows.forEach(function (r) {
-        L.push(
+      if (eqLastShifts.length) {
+        L = [
           [
-            "S" + isoWeek(rotKeyDate(r.w)),
-            frDay(r.w),
-            rotWeekIdx(rotAddDays(r.w, 1)) + 1,
-          ]
-            .concat(
-              ROT_TEAMS.concat(["all"]).map(function (t) {
-                var tx = eqTaux(r.W[t]);
-                return tx == null
-                  ? ""
-                  : (tx * 100).toFixed(1).replace(".", ",");
-              }),
-            )
-            .join("\t"),
-        );
-      });
+            "Journée",
+            "Poste",
+            "Équipe",
+            "Ouverture (h)",
+            "Arrêts (h)",
+            "Taux de marche (%)",
+          ].join("\t"),
+        ];
+        eqLastShifts.forEach(function (x) {
+          var tx = eqTaux(x);
+          L.push(
+            [
+              frDay(x.key),
+              x.kind === "jour" ? "Jour 8h-20h" : "Nuit 20h-8h",
+              x.team,
+              (x.open / 36e5).toFixed(2).replace(".", ","),
+              (x.stop / 36e5).toFixed(2).replace(".", ","),
+              tx == null ? "" : (tx * 100).toFixed(1).replace(".", ","),
+            ].join("\t"),
+          );
+        });
+        L.push("");
+        L.push(["Équipe", "Postes", "Taux de marche (%)"].join("\t"));
+        ROT_TEAMS.forEach(function (t) {
+          var o = { open: 0, stop: 0, n: 0 };
+          eqLastShifts.forEach(function (x) {
+            if (x.team !== t) return;
+            o.open += x.open;
+            o.stop += x.stop;
+            o.n++;
+          });
+          var tx = eqTaux(o);
+          L.push(
+            [
+              t,
+              o.n,
+              tx == null ? "" : (tx * 100).toFixed(1).replace(".", ","),
+            ].join("\t"),
+          );
+        });
+      } else
+        eqLastRows.forEach(function (r) {
+          L.push(
+            [
+              "S" + isoWeek(rotKeyDate(r.w)),
+              frDay(r.w),
+              rotWeekIdx(rotAddDays(r.w, 1)) + 1,
+            ]
+              .concat(
+                ROT_TEAMS.concat(["all"]).map(function (t) {
+                  var tx = eqTaux(r.W[t]);
+                  return tx == null
+                    ? ""
+                    : (tx * 100).toFixed(1).replace(".", ",");
+                }),
+              )
+              .join("\t"),
+          );
+        });
       try {
         navigator.clipboard.writeText(L.join("\n")).then(
           function () {
