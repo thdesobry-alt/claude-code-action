@@ -3498,7 +3498,7 @@
       },
       balem: {
         label: "Saisie · Programme · Production",
-        open: ["saisie", "prog", "prod", "nc"],
+        open: ["saisie", "prog", "prod", "nc", "rotation", "equipes"],
         highlight: ["prod", "nc"],
         msg: "Saisie des arrêts, Programme de laminage et Production",
       },
@@ -5623,6 +5623,10 @@
         !canFard();
       document.querySelector('nav.tabs [data-tab="csaisie"]').hidden =
         !canChauffe();
+      document.querySelector('nav.tabs [data-tab="rotation"]').hidden =
+        !canEquipes();
+      document.querySelector('nav.tabs [data-tab="equipes"]').hidden =
+        !canEquipes();
       $("btnLogin").hidden = mode === "pending" || unlocked === "admin";
       $("btnLogin").textContent =
         unlocked === "user" ? "Passer en Admin" : "Se connecter";
@@ -13644,6 +13648,7 @@
           (ui.tab === "energie" && !canEnergy()) ||
           (ui.tab === "fsaisie" && !canFard()) ||
           (ui.tab === "csaisie" && !canChauffe()) ||
+          ((ui.tab === "rotation" || ui.tab === "equipes") && !canEquipes()) ||
           ui.tab === "kpi" ||
           ui.tab === "couts" ||
           (ui.tab === "nc" && !canNC())) &&
@@ -13740,6 +13745,10 @@
     var FD_OUT_MAX = 500;
     function canFard() {
       return isAdmin() || hasExtra("fsaisie");
+    }
+    // Rotation et Résultat par équipe : Admin (Desobry) et Balem
+    function canEquipes() {
+      return isAdmin() || hasExtra("equipes");
     }
     function canChauffe() {
       return isAdmin() || hasExtra("csaisie");
