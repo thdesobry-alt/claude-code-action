@@ -8458,6 +8458,8 @@
       ".hd .brand{font-size:12px;letter-spacing:.2em;color:#d9cfa8;font-weight:700}",
       ".hd h1{margin:4px 0 2px;font-size:24px;font-weight:400}",
       ".hd .per{font-size:13px;opacity:.9}",
+      ".hd .bigper{float:right;margin:2px 0 0 16px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#fff;text-align:right}",
+      ".hd .bigper small{display:block;font-size:15px;font-weight:600;letter-spacing:.2em;color:#d9cfa8}",
       ".blk{position:relative;margin:14px 0;break-inside:avoid;page-break-inside:avoid}",
       ".blk h2{font-size:15px;color:#157c79;border-bottom:2px solid #9a8a5c;padding-bottom:3px;margin:0 0 8px}",
       ".kp{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}",
@@ -10671,7 +10673,9 @@
         .filter(Boolean)
         .join(" · ");
       var head =
-        '<div class="hd"><div class="brand">RIVA</div><h1>Produits non conformes</h1><div class="per">' +
+        '<div class="hd">' +
+        bigPeriod(r.a, r.b) +
+        '<div class="brand">RIVA</div><h1>Produits non conformes</h1><div class="per">' +
         (wkLabel(r.a, r.b) ? wkLabel(r.a, r.b) + " · du " : "Période du ") +
         frDay(r.a) +
         " au " +
@@ -17773,7 +17777,9 @@
       var b = this,
         r = synLast.r,
         body =
-          '<div class="hd"><div class="brand">RIVA</div><h1>Classement des équipes</h1><div class="per">' +
+          '<div class="hd">' +
+          bigPeriod(r.a, r.b) +
+          '<div class="brand">RIVA</div><h1>Classement des équipes</h1><div class="per">' +
           wkLabel(r.a, r.b) +
           " · du " +
           frDay(r.a) +
@@ -17911,6 +17917,14 @@
       if (v) return "Semaine " + +v.slice(6) + " " + v.slice(0, 4);
       var m = moOf(a, b);
       return m ? "Mois de " + MONTHS[+m.slice(5) - 1] + " " + m.slice(0, 4) : "";
+    }
+    // période en gros dans l'en-tête vert des PDF : « SEMAINE 48 » ou « OCTOBRE » (année en dessous)
+    function bigPeriod(a, b) {
+      var w = wkOf(a, b),
+        m = moOf(a, b);
+      if (w) return '<div class="bigper">Semaine ' + +w.slice(6) + "<small>" + w.slice(0, 4) + "</small></div>";
+      if (m) return '<div class="bigper">' + MONTHS[+m.slice(5) - 1] + "<small>" + m.slice(0, 4) + "</small></div>";
+      return "";
     }
     // mois « AAAA-MM » <-> du 1er au dernier jour
     function moRange(val) {
@@ -18406,7 +18420,9 @@
       var b = this,
         lab = wkLabel(ui.eqFrom, ui.eqTo),
         head =
-          '<div class="hd"><div class="brand">RIVA</div><h1>Résultat par équipe</h1><div class="per">' +
+          '<div class="hd">' +
+          bigPeriod(ui.eqFrom, ui.eqTo) +
+          '<div class="brand">RIVA</div><h1>Résultat par équipe</h1><div class="per">' +
           (lab ? lab + " · du " : "Période du ") +
           frDay(ui.eqFrom) +
           " au " +
