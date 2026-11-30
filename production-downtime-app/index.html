@@ -19192,11 +19192,17 @@
           cr: 0,
           cc: 0,
           ecart: 0,
+          exMin: 0,
+          exDbl: 0,
+          tent: 0,
           lines: [],
         });
         d.cr += x.cr || 0;
         d.cc += x.cc || 0;
         d.ecart += x.ecart || 0;
+        d.exMin += x.exMin || 0;
+        d.exDbl += x.exDbl || 0;
+        d.tent += x.tent || 0;
         d.lines.push(x);
       });
       return Object.keys(by)
@@ -19380,75 +19386,21 @@
         $("etChart").innerHTML =
           '<p class="muted">Importez les listes fardeaux de ces journées (menu Saisie des fardeaux) pour calculer le % étiquette.</p>';
       var ed = canEtiq();
+      // une ligne par journée (toutes équipes confondues)
       $("etTable").innerHTML =
-        '<table class="et-table"><thead><tr><th>Journée</th><th>Équipe</th><th class="num">Cycle robot</th><th class="num">Cycle complet</th><th class="num">Incomplets</th><th class="num">Étiquette écartée</th><th class="num">Exclus robot minute</th><th class="num">Exclus double</th><th class="num">Tentative soudure</th><th class="num">% utilisé</th><th class="num">% cycle complet</th><th class="num">Fardeaux</th><th class="num">% étiquette</th>' +
+        '<table class="et-table"><thead><tr><th>Journée</th><th class="num">Cycle robot</th><th class="num">Cycle complet</th><th class="num">Incomplets</th><th class="num">Étiquette écartée</th><th class="num">Exclus robot minute</th><th class="num">Exclus double</th><th class="num">Tentative soudure</th><th class="num">% cycle complet</th><th class="num">Fardeaux</th><th class="num">% étiquette</th>' +
         (ed ? "<th></th>" : "") +
         "</tr></thead><tbody>" +
         rows
           .slice()
           .reverse()
           .map(function (d) {
-            var span = d.lines.length + 1;
             return (
-              d.lines
-                .map(function (x, i) {
-                  return (
-                    "<tr>" +
-                    (i === 0
-                      ? '<td rowspan="' +
-                        span +
-                        '"><strong>' +
-                        frDay(d.day) +
-                        "</strong></td>"
-                      : "") +
-                    "<td>" +
-                    esc(x.eq) +
-                    '</td><td class="num">' +
-                    x.cr +
-                    '</td><td class="num">' +
-                    x.cc +
-                    '</td><td class="num">' +
-                    Math.max(0, x.cr - x.cc) +
-                    '</td><td class="num">' +
-                    (x.ecart != null && !isNaN(x.ecart) ? x.ecart : "") +
-                    '</td><td class="num">' +
-                    (x.exMin != null && !isNaN(x.exMin) ? x.exMin : "") +
-                    '</td><td class="num">' +
-                    (x.exDbl != null && !isNaN(x.exDbl) ? x.exDbl : "") +
-                    '</td><td class="num">' +
-                    (x.tent != null && !isNaN(x.tent) ? x.tent : "") +
-                    '</td><td class="num">' +
-                    (x.pU != null && !isNaN(x.pU) ? x.pU + " %" : "") +
-                    '</td><td class="num">' +
-                    (x.pC != null && !isNaN(x.pC) ? x.pC + " %" : "") +
-                    "</td><td></td><td></td>" +
-                    (ed
-                      ? '<td><button class="linkbtn" data-et-del="' +
-                        esc(x.day + "|" + x.eq) +
-                        '">Supprimer</button></td>'
-                      : "") +
-                    "</tr>"
-                  );
-                })
-                .join("") +
-              '<tr class="et-day"><td>Journée</td><td class="num">' +
-              d.cr +
-              '</td><td class="num">' +
-              d.cc +
-              '</td><td class="num">' +
-              d.inc +
-              '</td><td class="num">' +
-              d.ecart +
-              '</td><td></td><td></td><td></td><td></td><td class="num">' +
-              (d.cr ? pct(d.cc / d.cr) : "") +
-              '</td><td class="num">' +
-              (d.n == null
-                ? '<span class="muted" title="Liste fardeaux non importée">—</span>'
-                : d.n) +
-              '</td><td class="num"><strong>' +
-              (d.pct == null ? "—" : kpiSpan("etiq", d.pct * 100, pct(d.pct))) +
-              "</strong></td>" +
-              (ed ? "<td></td>" : "") +
+              "<tr><td>" + frDay(d.day) + '</td><td class="num">' + d.cr + '</td><td class="num">' + d.cc + '</td><td class="num">' + d.inc +
+              '</td><td class="num">' + d.ecart + '</td><td class="num">' + d.exMin + '</td><td class="num">' + d.exDbl + '</td><td class="num">' + d.tent +
+              '</td><td class="num">' + (d.cr ? pct(d.cc / d.cr) : "—") + '</td><td class="num">' + (d.n == null ? '<span class="muted" title="Liste fardeaux non importée">—</span>' : d.n) +
+              '</td><td class="num"><strong>' + (d.pct == null ? "—" : kpiSpan("etiq", d.pct * 100, pct(d.pct))) + "</strong></td>" +
+              (ed ? '<td><button class="linkbtn" data-et-del="' + d.day + '">Supprimer</button></td>' : "") +
               "</tr>"
             );
           })
@@ -19498,21 +19450,12 @@
     $("etTable").addEventListener("click", function (e) {
       var b = e.target.closest("[data-et-del]");
       if (!b || !canEtiq()) return;
-      var k = b.dataset.etDel;
-      if (
-        confirm(
-          "Supprimer la ligne " +
-            frDay(k.slice(0, 10)) +
-            " équipe " +
-            k.slice(11) +
-            " ?",
-        )
-      )
-        writeConfigItem("etiq", etiq, k, {
-          deleted: true,
-          at: Date.now(),
-          by: myId,
-        });
+      var day = b.dataset.etDel;
+      if (!confirm("Supprimer les statistiques robot de la journée du " + frDay(day) + " ?")) return;
+      Object.keys(etiq).forEach(function (k) {
+        if (etiq[k] && !etiq[k].deleted && etiq[k].day === day)
+          writeConfigItem("etiq", etiq, k, { deleted: true, at: Date.now(), by: myId });
+      });
     });
     $("etMonth").addEventListener("change", function () {
       if (/^\d{4}-\d{2}$/.test(this.value)) ui.etMonth = this.value;
