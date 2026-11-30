@@ -17628,49 +17628,35 @@
           );
         }).join("") +
         "</tr></thead><tbody>";
-      var rows = SYN_CRIT.map(function (cr) {
-        return (
-          "<tr><td><strong>" +
-          cr[1] +
-          '</strong><div class="muted">' +
-          (cr[2] > 0 ? "plus haut = mieux" : "plus bas = mieux") +
-          "</div></td>" +
-          ROT_TEAMS.map(function (t) {
-            var rk = S.R[cr[0]][t];
-            return (
-              '<td class="num' +
-              (rk === 1 ? " sy-best" : "") +
-              '">' +
-              synFmt(cr[0], S.V[t][cr[0]]) +
-              " " +
-              synMedal(rk) +
-              "</td>"
-            );
-          }).join("") +
-          "</tr>"
-        );
-      }).join("");
-      var gen =
-        '<tr class="sy-gen"><td><strong>Classement général</strong><div class="muted">moyenne des rangs</div></td>' +
-        ROT_TEAMS.map(function (t) {
+      // le taux de marche est donné par la grande médaille en tête de colonne : pas de ligne en double
+      var rows = SYN_CRIT.filter(function (cr) {
+        return cr[0] !== "taux";
+      })
+        .map(function (cr) {
           return (
-            '<td class="num">' +
-            (S.G[t] != null
-              ? '<span class="muted">' +
-                S.G[t].toFixed(2).replace(".", ",") +
-                "</span> " +
-                synMedal(S.R.gen[t])
-              : "—") +
-            "</td>"
+            "<tr><td><strong>" +
+            cr[1] +
+            "</strong></td>" +
+            ROT_TEAMS.map(function (t) {
+              var rk = S.R[cr[0]][t];
+              return (
+                '<td class="num' +
+                (rk === 1 ? " sy-best" : "") +
+                '">' +
+                synFmt(cr[0], S.V[t][cr[0]]) +
+                " " +
+                synMedal(rk) +
+                "</td>"
+              );
+            }).join("") +
+            "</tr>"
           );
-        }).join("") +
-        "</tr>";
+        })
+        .join("");
       $("sySynth").innerHTML =
         head +
         rows +
-        "</tbody><tfoot>" +
-        gen +
-        "</tfoot></table><p class=\"hint\">Grande médaille : classement au taux de marche. Pourcentages = temps d'arrêt du type / ouverture du poste" +
+        "</tbody></table><p class=\"hint\">Grande médaille : classement au taux de marche. Pourcentages = temps d'arrêt du type / ouverture du poste" +
         (eqExclLabel() ? ", " + esc(eqExclLabel()) : "") +
         ". Médailles : 1 or, 2 argent, 3 bronze, 4 cuivre.</p>";
     }
