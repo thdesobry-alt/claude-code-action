@@ -2875,6 +2875,7 @@
   </section>
 
   <section data-panel="nc" class="stack" hidden>
+    <div class="filebar" id="ncDbBar" hidden></div>
     <div class="panel stack">
       <div class="row" style="justify-content: space-between">
         <div>
@@ -3825,6 +3826,11 @@
     // ---------- Storage adapter ----------
     var attQuotaWarned = false;
     function saveLocal() {
+      saveLocalOnly();
+      if (fileHandle) scheduleFileSave();
+      if (ncHandle && !eq(ncPart(snapshot()), ncBase)) scheduleNcSave();
+    }
+    function saveLocalOnly() {
       var base = {
         days: days,
         acts: acts,
@@ -3857,7 +3863,6 @@
           );
         }
       }
-      if (fileHandle) scheduleFileSave();
     }
 
     // ---------- Base commune : fichier JSON dans un dossier partagé ----------
@@ -4260,20 +4265,22 @@
         return;
       }
       fileSaving = true;
-      var mine = snapshot();
+      var mine = mainPart(snapshot());
       try {
         if (!fileWritable) throw { ro: true };
-        var theirs = await readFileState(),
-          merged = merge3(fileBase, mine, theirs);
-        await writeFileState(merged);
+        var raw = await readFileState();
+        ncMigrateFrom(raw); // non conformes encore dans la base commune : rangés dans leur base
+        var theirs = mainPart(raw),
+          merged = mainPart(merge3(fileBase, mine, theirs));
+        if (!eq(merged, raw)) await writeFileState(merged);
         fileBase = merged;
-        var now = snapshot();
+        var now = mainPart(snapshot());
         // modifications faites pendant l'écriture : les garder et réenregistrer
         if (!eq(now, mine)) {
-          applyState(merge3(mine, now, merged));
+          applyMain(merge3(mine, now, merged));
           scheduleFileSave();
         } else {
-          applyState(clone(merged));
+          applyMain(clone(merged));
           filePending = false;
         }
         fileSavedAt = Date.now();
@@ -4294,7 +4301,7 @@
               : "Le fichier choisi n'est pas une base d'arrêts.",
           );
           if (fileBase) {
-            applyState(clone(fileBase));
+            applyMain(clone(fileBase));
             refresh();
           }
         } else {
@@ -4344,9 +4351,12 @@
       try {
         var f = await fileHandle.getFile();
         if (f.lastModified === fileLastMod) return;
-        var theirs = await readFileState();
-        applyState(merge3(fileBase, snapshot(), theirs));
+        var raw = await readFileState(),
+          theirs = mainPart(raw);
+        ncMigrateFrom(raw);
+        applyMain(merge3(mainPart(fileBase), mainPart(snapshot()), theirs));
         fileBase = theirs;
+        if (ncHandle && ncHasData(raw)) scheduleFileSave(); // retirer les non conformes réécrits par un ancien poste
         refresh();
       } catch (e) {}
     }
@@ -4405,8 +4415,10 @@
       fileWritable = perm === "readwrite";
       try {
         var st = await readFileState();
+        ncMigrateFrom(st);
         fileBase = st;
-        applyState(clone(st));
+        applyMain(clone(st));
+        if (ncHandle && ncHasData(st)) setTimeout(scheduleFileSave, 0);
       } catch (e) {
         fileHandle = prev;
         toast(
@@ -4542,6 +4554,404 @@
         ? ' <button class="btn sm" data-file-create>Créer une nouvelle base…</button>'
         : "";
     }
+    // ---------- Base des non conformes : second fichier JSON dans le dossier partagé ----------
+    // arrets-production-nc.json = {format: "arrets-production-nc", version: 1, nc, attach (fiches PDF "nc-…")}
+    // Une fois connectée sur un poste, les non conformes y sont recopiés puis retirés de la base commune.
+    var NC_FILE_NAME = "arrets-production-nc.json",
+      ncHandle = null,
+      ncWritable = false,
+      ncBase = null,
+      ncLastMod = 0,
+      ncSaving = false,
+      ncPending = false,
+      ncTimer = null,
+      ncSavedAt = null,
+      ncStoredName = null,
+      ncStoredHandle = null,
+      ncErr = null,
+      ncTries = 0;
+    function isNcAtt(k) {
+      return /^nc-/.test(k);
+    }
+    function ncPart(st) {
+      var a = {};
+      Object.keys(st.attach || {}).forEach(function (k) {
+        if (isNcAtt(k)) a[k] = st.attach[k];
+      });
+      return { nc: st.nc || {}, attach: a };
+    }
+    // contenu de la base commune : sans les non conformes quand leur base est connectée sur ce poste
+    function mainPart(st) {
+      if (!ncHandle) return st;
+      var o = Object.assign({}, st),
+        a = {};
+      Object.keys(st.attach || {}).forEach(function (k) {
+        if (!isNcAtt(k)) a[k] = st.attach[k];
+      });
+      o.attach = a;
+      o.nc = {};
+      return o;
+    }
+    // applique un état de la base commune sans toucher aux non conformes en mémoire
+    function applyMain(st) {
+      if (!ncHandle) return applyState(st);
+      var keep = ncPart(snapshot()),
+        s2 = Object.assign({}, st, {
+          nc: keep.nc,
+          attach: Object.assign({}, st.attach || {}, keep.attach),
+        });
+      applyState(s2);
+    }
+    function applyNcPart(p) {
+      var a = {};
+      Object.keys(attach || {}).forEach(function (k) {
+        if (!isNcAtt(k)) a[k] = attach[k];
+      });
+      nc = clone(p.nc || {});
+      attach = Object.assign(a, clone(p.attach || {}));
+    }
+    // non conformes encore présents dans la base commune (postes pas encore passés à la nouvelle version) :
+    // ajoutés à la base des non conformes, sans écraser ce qu'elle contient déjà
+    function ncMigrateFrom(st) {
+      if (!ncHandle || !st) return false;
+      var p = ncPart(st),
+        moved = false;
+      Object.keys(p.nc).forEach(function (m) {
+        var src = (p.nc[m] && p.nc[m].items) || {};
+        Object.keys(src).forEach(function (id) {
+          nc[m] = nc[m] || { items: {} };
+          nc[m].items = nc[m].items || {};
+          if (!nc[m].items[id]) {
+            nc[m].items[id] = clone(src[id]);
+            moved = true;
+          }
+        });
+      });
+      Object.keys(p.attach).forEach(function (k) {
+        if (!attach[k]) {
+          attach[k] = clone(p.attach[k]);
+          moved = true;
+        }
+      });
+      if (moved) scheduleNcSave();
+      return moved;
+    }
+    function ncHasData(st) {
+      var p = ncPart(st);
+      return Object.keys(p.nc).length > 0 || Object.keys(p.attach).length > 0;
+    }
+    async function readNcFile() {
+      var f = await ncHandle.getFile(),
+        text = await f.text();
+      ncLastMod = f.lastModified;
+      if (!text.trim()) return { nc: {}, attach: {} };
+      var d = JSON.parse(text);
+      if (d && d.format === "arrets-production-nc")
+        return { nc: d.nc || {}, attach: d.attach || {} };
+      throw new Error("format");
+    }
+    async function writeNcFile(p, hd) {
+      hd = hd || ncHandle;
+      var w = await hd.createWritable();
+      await w.write(
+        JSON.stringify({
+          format: "arrets-production-nc",
+          version: 1,
+          savedAt: new Date().toISOString(),
+          nc: p.nc || {},
+          attach: p.attach || {},
+        }),
+      );
+      await w.close();
+      ncLastMod = (await hd.getFile()).lastModified;
+    }
+    function scheduleNcSave() {
+      if (!ncHandle) return;
+      ncPending = true;
+      clearTimeout(ncTimer);
+      ncTimer = setTimeout(flushNc, 400);
+    }
+    async function flushNc() {
+      if (!ncHandle) return;
+      if (ncSaving) {
+        scheduleNcSave();
+        return;
+      }
+      ncSaving = true;
+      var mine = ncPart(snapshot());
+      try {
+        if (!ncWritable) throw { ro: true };
+        var theirs = await readNcFile(),
+          merged = merge3(ncBase, mine, theirs);
+        if (!eq(merged, theirs)) await writeNcFile(merged);
+        ncBase = merged;
+        var now = ncPart(snapshot());
+        if (!eq(now, mine)) {
+          applyNcPart(merge3(mine, now, merged));
+          scheduleNcSave();
+        } else {
+          applyNcPart(merged);
+          ncPending = false;
+        }
+        ncSavedAt = Date.now();
+        if (ncErr) toast("Base des non conformes : enregistrement rétabli.");
+        ncErr = null;
+        ncTries = 0;
+        saveLocalOnly();
+        refresh();
+      } catch (e) {
+        var fe = fileErrInfo(e);
+        try {
+          console.error("Enregistrement de la base des non conformes", e);
+        } catch (e2) {}
+        if (fe.kind === "ro" || fe.kind === "format") {
+          ncPending = false;
+          toast(
+            fe.kind === "ro"
+              ? "La base des non conformes est en lecture seule : modification non enregistrée."
+              : "Le fichier choisi n'est pas une base des non conformes.",
+          );
+        } else {
+          ncTries++;
+          ncErr = { kind: fe.kind, detail: fe.detail, at: Date.now() };
+          ncPending = true;
+          if (fe.kind !== "perm" && ncTries <= 3) {
+            clearTimeout(ncTimer);
+            ncTimer = setTimeout(flushNc, 1500 * ncTries);
+          }
+          if (ncTries === 1 || ncTries === 4 || fe.kind === "perm")
+            toast(
+              "Base des non conformes, enregistrement impossible : " +
+                fileErrText(fe).replace(
+                  fileHandle ? fileHandle.name : BASE_FILE_NAME,
+                  NC_FILE_NAME,
+                ),
+            );
+        }
+      }
+      ncSaving = false;
+      renderFileBar();
+      if (curTab === "nc") renderNcDbBar();
+    }
+    async function pollNc() {
+      if (!ncHandle || ncSaving) return;
+      if (ncErr && ncErr.kind !== "perm") {
+        flushNc();
+        return;
+      }
+      if (ncPending) return;
+      try {
+        var f = await ncHandle.getFile();
+        if (f.lastModified === ncLastMod) return;
+        var theirs = await readNcFile();
+        applyNcPart(merge3(ncBase, ncPart(snapshot()), theirs));
+        ncBase = theirs;
+        saveLocalOnly();
+        refresh();
+      } catch (e) {}
+    }
+    async function connectNc(hd, ask, creating) {
+      var perm = await ensurePerm(hd, ask);
+      if (!perm) {
+        toast("Accès au fichier des non conformes refusé.");
+        return false;
+      }
+      var theirs;
+      try {
+        ncHandle = hd;
+        ncWritable = perm === "readwrite";
+        theirs = creating ? { nc: {}, attach: {} } : await readNcFile();
+      } catch (e) {
+        ncHandle = null;
+        toast(
+          e && e.message === "format"
+            ? "Ce fichier n'est pas une base des non conformes (" +
+                NC_FILE_NAME +
+                ")."
+            : "Lecture de la base des non conformes impossible.",
+        );
+        renderNcDbBar();
+        return false;
+      }
+      // première connexion sur ce poste : les non conformes déjà connus (base commune / navigateur) sont ajoutés
+      var mine = ncPart(snapshot()),
+        merged = merge3({ nc: {}, attach: {} }, mine, theirs);
+      ncBase = theirs;
+      applyNcPart(merged);
+      idb(function (s) {
+        return s.put(hd, "ncHandle");
+      }).catch(function () {});
+      ncStoredName = hd.name;
+      ncStoredHandle = hd;
+      if (!eq(merged, theirs)) scheduleNcSave();
+      // les non conformes sont retirés de la base commune
+      if (fileHandle) scheduleFileSave();
+      saveLocalOnly();
+      refresh();
+      renderFileBar();
+      renderNcDbBar();
+      toast(
+        "Base des non conformes ouverte : " +
+          hd.name +
+          (ncWritable ? "" : " (lecture seule)"),
+      );
+      return true;
+    }
+    async function pickNc() {
+      try {
+        var opts = {
+          id: "arrets-base",
+          multiple: false,
+          types: [
+            {
+              description: "Base des non conformes (JSON)",
+              accept: { "application/json": [".json"] },
+            },
+          ],
+        };
+        if (ncStoredHandle || storedHandle)
+          opts.startIn = ncStoredHandle || storedHandle;
+        var hs = await window.showOpenFilePicker(opts);
+        if (hs && hs[0]) {
+          if (hs[0].name === BASE_FILE_NAME) {
+            toast(
+              "Ce fichier est la base commune des arrêts : choisissez " +
+                NC_FILE_NAME +
+                ".",
+            );
+            return;
+          }
+          await connectNc(hs[0], true);
+        }
+      } catch (e) {}
+    }
+    async function createNc() {
+      try {
+        var opts = {
+          id: "arrets-base",
+          suggestedName: NC_FILE_NAME,
+          types: [
+            {
+              description: "Base des non conformes (JSON)",
+              accept: { "application/json": [".json"] },
+            },
+          ],
+        };
+        if (storedHandle) opts.startIn = storedHandle;
+        var hd = await window.showSaveFilePicker(opts);
+        await writeNcFile({ nc: {}, attach: {} }, hd);
+        await connectNc(hd, true);
+      } catch (e) {}
+    }
+    async function ncAllowWrite() {
+      if (!ncHandle) return;
+      try {
+        ncWritable =
+          (await ncHandle.requestPermission({ mode: "readwrite" })) ===
+          "granted";
+      } catch (e) {}
+      if (!ncWritable) {
+        toast("Autorisation d'écriture refusée par le navigateur.");
+        return;
+      }
+      ncTries = 0;
+      flushNc();
+    }
+    function renderNcDbBar() {
+      var bar = $("ncDbBar");
+      if (!bar) return;
+      if (mode !== "local" || !fsSupported) {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      if (ncHandle) {
+        bar.innerHTML =
+          '<span class="pill ok">Base des non conformes</span> <strong>' +
+          esc(ncHandle.name) +
+          "</strong>" +
+          (ncWritable ? "" : ' <span class="pill a">lecture seule</span>') +
+          ' <span class="muted">' +
+          (ncErr
+            ? ""
+            : ncSaving || ncPending
+              ? "Enregistrement…"
+              : ncSavedAt
+                ? "Enregistrée à " + fmtDate(ncSavedAt).slice(11, 16)
+                : "Ouverte") +
+          "</span>" +
+          (ncErr
+            ? '<div class="file-err"><span class="pill late">Non enregistré</span> ' +
+              esc(
+                fileErrText(ncErr).replace(
+                  fileHandle ? fileHandle.name : BASE_FILE_NAME,
+                  NC_FILE_NAME,
+                ),
+              ) +
+              (ncErr.detail
+                ? ' <span class="muted">(' + esc(ncErr.detail) + ")</span>"
+                : "") +
+              ' <button class="btn sm primary" data-nc-' +
+              (ncErr.kind === "perm"
+                ? "allow>Autoriser l'enregistrement"
+                : "retry>Réessayer maintenant") +
+              "</button></div>"
+            : "");
+        return;
+      }
+      bar.innerHTML = ncStoredName
+        ? '<span class="pill a">Base des non conformes</span> <strong>' +
+          esc(ncStoredName) +
+          '</strong> à reconnecter. <button class="btn sm primary" data-nc-reconnect>Reconnecter</button> <button class="btn sm" data-nc-open>Autre fichier…</button>'
+        : '<span class="pill late">Base des non conformes non connectée</span> Les non conformes et leurs fiches PDF ont leur propre fichier <strong>' +
+          NC_FILE_NAME +
+          "</strong>, dans le même dossier que la base commune. Ouvrez-le une fois sur ce poste (ou créez-le s'il n'existe pas encore) : les non conformes y seront rangés et retirés de la base commune." +
+          ' <button class="btn sm primary" data-nc-open>Ouvrir ' +
+          NC_FILE_NAME +
+          '…</button> <button class="btn sm" data-nc-create>Créer ' +
+          NC_FILE_NAME +
+          "…</button>";
+    }
+    async function initNcBase() {
+      renderNcDbBar();
+      if (!fsSupported) return;
+      var hd = null;
+      try {
+        hd = await idb(function (s) {
+          return s.get("ncHandle");
+        });
+      } catch (e) {}
+      if (!hd || typeof hd.queryPermission !== "function") return;
+      ncStoredName = hd.name;
+      ncStoredHandle = hd;
+      if (await ensurePerm(hd, false)) await connectNc(hd, false);
+      else {
+        renderNcDbBar();
+        var once = function (e) {
+          if (ncHandle || (e.target.closest && e.target.closest("#ncDbBar"))) {
+            if (ncHandle) document.removeEventListener("click", once, true);
+            return;
+          }
+          document.removeEventListener("click", once, true);
+          connectNc(hd, true);
+        };
+        document.addEventListener("click", once, true);
+      }
+    }
+    setInterval(pollNc, 10000);
+    $("ncDbBar").addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      if (b.hasAttribute("data-nc-open")) pickNc();
+      else if (b.hasAttribute("data-nc-create")) createNc();
+      else if (b.hasAttribute("data-nc-reconnect") && ncStoredHandle)
+        connectNc(ncStoredHandle, true);
+      else if (b.hasAttribute("data-nc-allow")) ncAllowWrite();
+      else if (b.hasAttribute("data-nc-retry")) {
+        ncTries = 0;
+        flushNc();
+      }
+    });
     async function initFileBase() {
       renderFileBar();
       if (!fsSupported) return;
@@ -9017,6 +9427,7 @@
       );
     }
     function renderNC() {
+      renderNcDbBar();
       var ae = document.activeElement;
       var editing =
         ae &&
@@ -18542,6 +18953,7 @@
       loadLocal();
       refresh();
       initFileBase();
+      initNcBase();
       initProdFile();
     }
     async function init() {
