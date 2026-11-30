@@ -1487,6 +1487,14 @@
   svg.eq-svg {
     max-width: 1000px;
   }
+  .eq-diam {
+    font-size: 12px;
+    color: var(--bar);
+    font-weight: 600;
+  }
+  .kpi .eq-diam {
+    margin-top: 2px;
+  }
   .eq-excl {
     gap: 14px;
     font-size: 13px;
@@ -17232,6 +17240,31 @@
       });
       return r;
     }
+    // tonnage et diamètre des fardeaux d'une journée par équipe : poste ALPA 1 = jour 8h-20h, 2 = nuit 20h-8h
+    function eqShiftDiamDay(key) {
+      var T = rotTeams(key),
+        F = fard[key];
+      if (!T || !F || F.deleted || !F.groups) return null;
+      var r = {};
+      Object.keys(F.groups).forEach(function (gk) {
+        var g = F.groups[gk],
+          tm = g.p === "1" ? T.day : g.p === "2" ? T.night : null,
+          dm = parseFloat(String(g.d).replace(",", "."));
+        if (!tm || !(dm > 0) || !(g.s > 0)) return;
+        r[tm] = r[tm] || { t: 0, td: 0 };
+        r[tm].t += g.s;
+        r[tm].td += g.s * dm;
+      });
+      return Object.keys(r).length ? r : null;
+    }
+    function eqShiftDiam(x) {
+      var r = eqShiftDiamDay(x.key);
+      return r && r[x.team] && r[x.team].t ? r[x.team] : null;
+    }
+    function eqDiamVal(o) {
+      return (o.td / o.t).toFixed(1).replace(".", ",");
+    }
+    var eqLastDia = { dia: {}, tot: {} };
     function eqShifts(fromKey, toKey) {
       var out = [];
       for (var k = fromKey; k <= toKey; k = rotAddDays(k, 1)) {
@@ -17409,6 +17442,26 @@
         ro[s.team][s.kind] = 1;
       });
       var wks = Object.keys(weeks).sort();
+      // diamètre moyen par équipe : moyenne des diamètres pondérée par le tonnage des fardeaux (liste ALPA)
+      var dia = {},
+        diaTot = {};
+      for (var dk = ui.eqFrom; dk <= ui.eqTo; dk = rotAddDays(dk, 1)) {
+        var sd = eqShiftDiamDay(dk);
+        if (!sd) continue;
+        var wk2 = eqWeekKey(dk);
+        Object.keys(sd).forEach(function (t) {
+          var W2 = (dia[wk2] = dia[wk2] || {});
+          [t, "all"].forEach(function (tt) {
+            W2[tt] = W2[tt] || { t: 0, td: 0 };
+            W2[tt].t += sd[t].t;
+            W2[tt].td += sd[t].td;
+            diaTot[tt] = diaTot[tt] || { t: 0, td: 0 };
+            diaTot[tt].t += sd[t].t;
+            diaTot[tt].td += sd[t].td;
+          });
+        });
+      }
+      eqLastDia = { dia: dia, tot: diaTot };
       $("eqSub").textContent =
         "Du " +
         frDay(ui.eqFrom) +
@@ -17443,6 +17496,13 @@
             fmtHM(o.stop) +
             " d'arrêt" +
             (o.excl ? " · " + fmtHM(o.excl) + " exclu" : "") +
+            (diaTot[t] && diaTot[t].t
+              ? '<div class="eq-diam">Ø moyen ' +
+                eqDiamVal(diaTot[t]) +
+                " mm · " +
+                fmtNum(diaTot[t].t / 1000, 0) +
+                " t</div>"
+              : '<div class="eq-diam muted">Ø moyen : pas de liste fardeaux</div>') +
             "</div></div>"
           );
         })
@@ -17566,7 +17626,7 @@
           : "");
       if (oneWeek)
         $("eqDetail").innerHTML = sh.length
-          ? '<table><thead><tr><th>Journée</th><th>Poste</th><th>Équipe</th><th class="num">Ouverture</th><th class="num">Arrêts</th><th class="num">Exclu</th><th class="num">Taux de marche</th></tr></thead><tbody>' +
+          ? '<table><thead><tr><th>Journée</th><th>Poste</th><th>Équipe</th><th class="num">Ouverture</th><th class="num">Arrêts</th><th class="num">Exclu</th><th class="num">Taux de marche</th><th class="num">Tonnage</th><th class="num">Ø moyen</th></tr></thead><tbody>' +
             sh
               .map(function (x) {
                 var d = rotKeyDate(x.key);
@@ -17595,6 +17655,12 @@
                   (x.excl ? fmtHM(x.excl) : "—") +
                   '</td><td class="num">' +
                   eqPct(eqTaux(x)) +
+                  '</td><td class="num">' +
+                  (eqShiftDiam(x)
+                    ? fmtNum(eqShiftDiam(x).t / 1000, 1) + " t"
+                    : "—") +
+                  '</td><td class="num">' +
+                  (eqShiftDiam(x) ? eqDiamVal(eqShiftDiam(x)) + " mm" : "—") +
                   "</td></tr>"
                 );
               })
@@ -17641,22 +17707,44 @@
                         Object.keys(ro).join(" / ") +
                         "</div>"
                       : "") +
+                    (dia[w] && dia[w][t] && dia[w][t].t
+                      ? '<div class="eq-diam" title="' +
+                        fmtNum(dia[w][t].t / 1000, 0) +
+                        ' t de fardeaux">Ø ' +
+                        eqDiamVal(dia[w][t]) +
+                        "</div>"
+                      : "") +
                     "</td>"
                   );
                 }).join("") +
                 '<td class="num"><strong>' +
                 eqPct(eqTaux(Wk.all)) +
-                "</strong></td></tr>"
+                "</strong>" +
+                (dia[w] && dia[w].all && dia[w].all.t
+                  ? '<div class="eq-diam">Ø ' + eqDiamVal(dia[w].all) + "</div>"
+                  : "") +
+                "</td></tr>"
               );
             })
             .join("") +
           '</tbody><tfoot><tr><td colspan="2">Période</td>' +
           ROT_TEAMS.map(function (t) {
-            return '<td class="num">' + eqPct(eqTaux(tot[t])) + "</td>";
+            return (
+              '<td class="num">' +
+              eqPct(eqTaux(tot[t])) +
+              (diaTot[t] && diaTot[t].t
+                ? '<div class="eq-diam">Ø ' + eqDiamVal(diaTot[t]) + "</div>"
+                : "") +
+              "</td>"
+            );
           }).join("") +
           '<td class="num"><strong>' +
           eqPct(eqTaux(tot.all)) +
-          "</strong></td></tr></tfoot></table>"
+          "</strong>" +
+          (diaTot.all && diaTot.all.t
+            ? '<div class="eq-diam">Ø ' + eqDiamVal(diaTot.all) + "</div>"
+            : "") +
+          "</td></tr></tfoot></table>"
         : '<div class="empty">Aucun poste avec des arrêts ou une production saisie sur cette période.</div>';
     }
     $("eqExcl").addEventListener("change", function (e) {
@@ -17750,6 +17838,12 @@
             }),
           )
           .concat(["Toutes équipes (%)"])
+          .concat(
+            ROT_TEAMS.map(function (t) {
+              return "Ø moyen équipe " + t + " (mm)";
+            }),
+          )
+          .concat(["Ø moyen toutes équipes (mm)"])
           .join("\t"),
       ];
       if (eqLastShifts.length) {
@@ -17762,6 +17856,8 @@
             "Arrêts (h)",
             "Exclu (h)",
             "Taux de marche (%)",
+            "Tonnage (t)",
+            "Diamètre moyen (mm)",
           ].join("\t"),
         ];
         eqLastShifts.forEach(function (x) {
@@ -17775,11 +17871,27 @@
               (x.stop / 36e5).toFixed(2).replace(".", ","),
               (x.excl / 36e5).toFixed(2).replace(".", ","),
               tx == null ? "" : (tx * 100).toFixed(1).replace(".", ","),
+              eqShiftDiam(x)
+                ? (eqShiftDiam(x).t / 1000).toFixed(1).replace(".", ",")
+                : "",
+              eqShiftDiam(x)
+                ? (eqShiftDiam(x).td / eqShiftDiam(x).t)
+                    .toFixed(1)
+                    .replace(".", ",")
+                : "",
             ].join("\t"),
           );
         });
         L.push("");
-        L.push(["Équipe", "Postes", "Taux de marche (%)"].join("\t"));
+        L.push(
+          [
+            "Équipe",
+            "Postes",
+            "Taux de marche (%)",
+            "Tonnage (t)",
+            "Diamètre moyen (mm)",
+          ].join("\t"),
+        );
         ROT_TEAMS.forEach(function (t) {
           var o = { open: 0, stop: 0, n: 0 };
           eqLastShifts.forEach(function (x) {
@@ -17788,12 +17900,15 @@
             o.stop += x.stop;
             o.n++;
           });
-          var tx = eqTaux(o);
+          var tx = eqTaux(o),
+            dd = eqLastDia.tot[t];
           L.push(
             [
               t,
               o.n,
               tx == null ? "" : (tx * 100).toFixed(1).replace(".", ","),
+              dd && dd.t ? (dd.t / 1000).toFixed(1).replace(".", ",") : "",
+              dd && dd.t ? (dd.td / dd.t).toFixed(1).replace(".", ",") : "",
             ].join("\t"),
           );
         });
@@ -17811,6 +17926,14 @@
                   return tx == null
                     ? ""
                     : (tx * 100).toFixed(1).replace(".", ",");
+                }),
+              )
+              .concat(
+                ROT_TEAMS.concat(["all"]).map(function (t) {
+                  var dd = (eqLastDia.dia[r.w] || {})[t];
+                  return dd && dd.t
+                    ? (dd.td / dd.t).toFixed(1).replace(".", ",")
+                    : "";
                 }),
               )
               .join("\t"),
