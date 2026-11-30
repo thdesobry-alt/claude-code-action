@@ -1487,6 +1487,46 @@
   svg.eq-svg {
     max-width: 1000px;
   }
+  .medal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-left: 6px;
+    border-radius: 50%;
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    vertical-align: middle;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  }
+  .medal.m1 {
+    background: #d4a514;
+    color: #3d2d00;
+  }
+  .medal.m2 {
+    background: #a7adb4;
+    color: #22262a;
+  }
+  .medal.m3 {
+    background: #b0703a;
+  }
+  .medal.m4 {
+    background: #8a4b2d;
+  }
+  .sy-table td {
+    vertical-align: middle;
+  }
+  .sy-table td.sy-best {
+    background: var(--surface-2);
+    font-weight: 600;
+  }
+  .sy-table tr.sy-gen td {
+    border-top: 2px solid var(--line);
+    font-size: 14px;
+  }
   .eq-diam {
     font-size: 12px;
     color: var(--bar);
@@ -2797,6 +2837,24 @@
         >
       </div>
       <div class="kpis" id="eqKpis"></div>
+    </div>
+    <div class="panel stack">
+      <div
+        class="row"
+        style="justify-content: space-between; align-items: flex-end"
+      >
+        <h2 class="cr-h" id="syTitle">Classement des équipes</h2>
+        <div class="row">
+          <button class="btn" id="syWkPrev" aria-label="Semaine précédente">
+            ◀
+          </button>
+          <label class="f">Semaine<input type="week" id="syWeek" /></label>
+          <button class="btn" id="syWkNext" aria-label="Semaine suivante">
+            ▶
+          </button>
+        </div>
+      </div>
+      <div class="scroll" id="sySynth"></div>
     </div>
     <div class="panel stack">
       <h2 class="cr-h">Taux de marche par équipe et par semaine</h2>
@@ -17232,14 +17290,30 @@
       return l.length ? "hors " + l.join(", ") : "";
     }
     // arrêts d'un poste : temps compté et temps exclu (retiré aussi de l'ouverture : temps neutralisé)
+    // familles d'arrêts du classement (libellé du code FER)
+    var EQ_CAT = [
+      ["rtrain", /^rbt\s*train/i],
+      ["rcurs", /^rbt\s*curs/i],
+      ["elec", /^[ée]lec/i],
+      ["meca", /^m[ée]ca/i],
+      ["divers", /^divers/i],
+    ];
     function eqStopSplit(a, b) {
-      var r = { stop: 0, excl: 0 };
+      var r = { stop: 0, excl: 0, cat: {} };
       stops.forEach(function (s) {
         if (isMissingBillet(s)) return;
         var o = Math.min(s.end, b) - Math.max(s.start, a);
         if (o <= 0) return;
         if (eqExclOf(s)) r.excl += o;
-        else r.stop += o;
+        else {
+          r.stop += o;
+          var n = codeName("fer", s.fer).trim();
+          for (var i = 0; i < EQ_CAT.length; i++)
+            if (EQ_CAT[i][1].test(n)) {
+              r.cat[EQ_CAT[i][0]] = (r.cat[EQ_CAT[i][0]] || 0) + o;
+              break;
+            }
+        }
       });
       return r;
     }
@@ -17330,6 +17404,221 @@
       return (o.td / o.t).toFixed(1).replace(".", ",");
     }
     var eqLastDia = { dia: {}, tot: {} };
+    // ---------- Classement des équipes : tableau synthétique d'une semaine ----------
+    // critères : tonnage horaire et taux de marche (plus haut = mieux), % d'arrêt par type (plus bas = mieux)
+    var SYN_CRIT = [
+      ["th", "Tonnage horaire", 1],
+      ["taux", "Taux de marche", 1],
+      ["rtrain", "% raboulotage train", -1],
+      ["rcurs", "% raboulotage curseur", -1],
+      ["elec", "% arrêt électrique", -1],
+      ["meca", "% arrêt mécanique", -1],
+      ["divers", "% divers", -1],
+    ];
+    var MEDALS = ["or", "argent", "bronze", "cuivre"];
+    function synWeek() {
+      if (!ui.syWeek) {
+        eqRange();
+        ui.syWeek = eqWeekKey(ui.eqTo);
+      }
+      return { a: ui.syWeek, b: rotAddDays(ui.syWeek, 6) };
+    }
+    // tonnage d'un poste : programme × base production (comme le diamètre moyen), sinon production du jour au temps de marche
+    function synShiftKg(x, dayShifts) {
+      var dd = eqShiftDiam(x);
+      if (dd && dd.kg) return dd.kg;
+      var v = prodGet(x.key);
+      if (!(v.tonnes > 0)) return null;
+      var runAll = 0;
+      dayShifts.forEach(function (y) {
+        runAll += Math.max(0, y.open - y.stop);
+      });
+      return runAll
+        ? (v.tonnes * 1000 * Math.max(0, x.open - x.stop)) / runAll
+        : null;
+    }
+    function synCompute(a, b) {
+      var sh = eqShifts(a, b),
+        byDay = {},
+        T = {};
+      sh.forEach(function (x) {
+        (byDay[x.key] = byDay[x.key] || []).push(x);
+      });
+      ROT_TEAMS.forEach(function (t) {
+        T[t] = { open: 0, stop: 0, n: 0, kg: 0, kgOpen: 0, cat: {} };
+      });
+      sh.forEach(function (x) {
+        var o = T[x.team];
+        o.open += x.open;
+        o.stop += x.stop;
+        o.n++;
+        Object.keys(x.cat || {}).forEach(function (c) {
+          o.cat[c] = (o.cat[c] || 0) + x.cat[c];
+        });
+        var kg = synShiftKg(x, byDay[x.key]);
+        if (kg != null) {
+          o.kg += kg;
+          o.kgOpen += x.open;
+        }
+      });
+      var V = {};
+      ROT_TEAMS.forEach(function (t) {
+        var o = T[t];
+        V[t] = {
+          n: o.n,
+          th: o.kgOpen ? o.kg / 1000 / (o.kgOpen / 36e5) : null,
+          taux: o.open ? (o.open - o.stop) / o.open : null,
+        };
+        ["rtrain", "rcurs", "elec", "meca", "divers"].forEach(function (c) {
+          V[t][c] = o.open ? (o.cat[c] || 0) / o.open : null;
+        });
+      });
+      // rangs par critère (ex aequo : même rang), puis classement général sur la moyenne des rangs
+      var R = {};
+      SYN_CRIT.forEach(function (cr) {
+        var vals = ROT_TEAMS.filter(function (t) {
+          return V[t][cr[0]] != null;
+        });
+        R[cr[0]] = {};
+        vals.forEach(function (t) {
+          var v = Math.round(V[t][cr[0]] * 1e6);
+          R[cr[0]][t] =
+            1 +
+            vals.filter(function (u) {
+              var w = Math.round(V[u][cr[0]] * 1e6);
+              return cr[2] > 0 ? w > v : w < v;
+            }).length;
+        });
+      });
+      var G = {};
+      ROT_TEAMS.forEach(function (t) {
+        var rs = SYN_CRIT.map(function (cr) {
+          return R[cr[0]][t];
+        }).filter(function (x) {
+          return x != null;
+        });
+        if (rs.length)
+          G[t] =
+            rs.reduce(function (s, x) {
+              return s + x;
+            }, 0) / rs.length;
+      });
+      R.gen = {};
+      Object.keys(G).forEach(function (t) {
+        R.gen[t] =
+          1 +
+          Object.keys(G).filter(function (u) {
+            return G[u] < G[t] - 1e-9;
+          }).length;
+      });
+      return { V: V, R: R, G: G, sh: sh };
+    }
+    function synMedal(r) {
+      return r
+        ? '<span class="medal m' +
+            r +
+            '" title="' +
+            r +
+            (r === 1 ? "er" : "e") +
+            " (" +
+            MEDALS[r - 1] +
+            ')">' +
+            r +
+            "</span>"
+        : "";
+    }
+    function synFmt(k, v) {
+      if (v == null) return "—";
+      if (k === "th") return fmtNum(v, 1) + " t/h";
+      return (v * 100).toFixed(k === "taux" ? 1 : 2).replace(".", ",") + " %";
+    }
+    var synLast = null;
+    function renderSynth() {
+      var r = synWeek();
+      wkShow("sy", r.a, r.b);
+      var S = synCompute(r.a, r.b);
+      synLast = { r: r, S: S };
+      $("syTitle").textContent =
+        "Classement des équipes · " +
+        wkLabel(r.a, r.b) +
+        " (du " +
+        frDay(r.a) +
+        " au " +
+        frDay(r.b) +
+        ")";
+      if (!S.sh.length) {
+        $("sySynth").innerHTML =
+          '<div class="empty">Aucun poste avec données sur cette semaine.</div>';
+        return;
+      }
+      var head =
+        '<table class="sy-table"><thead><tr><th>Critère</th>' +
+        ROT_TEAMS.map(function (t) {
+          return (
+            '<th class="num">Équipe ' +
+            rotChip(t) +
+            '<div class="muted">' +
+            S.V[t].n +
+            " poste(s)</div></th>"
+          );
+        }).join("") +
+        "</tr></thead><tbody>";
+      var rows = SYN_CRIT.map(function (cr) {
+        return (
+          "<tr><td><strong>" +
+          cr[1] +
+          '</strong><div class="muted">' +
+          (cr[2] > 0 ? "plus haut = mieux" : "plus bas = mieux") +
+          "</div></td>" +
+          ROT_TEAMS.map(function (t) {
+            var rk = S.R[cr[0]][t];
+            return (
+              '<td class="num' +
+              (rk === 1 ? " sy-best" : "") +
+              '">' +
+              synFmt(cr[0], S.V[t][cr[0]]) +
+              " " +
+              synMedal(rk) +
+              "</td>"
+            );
+          }).join("") +
+          "</tr>"
+        );
+      }).join("");
+      var gen =
+        '<tr class="sy-gen"><td><strong>Classement général</strong><div class="muted">moyenne des rangs</div></td>' +
+        ROT_TEAMS.map(function (t) {
+          return (
+            '<td class="num">' +
+            (S.G[t] != null
+              ? '<span class="muted">' +
+                S.G[t].toFixed(2).replace(".", ",") +
+                "</span> " +
+                synMedal(S.R.gen[t])
+              : "—") +
+            "</td>"
+          );
+        }).join("") +
+        "</tr>";
+      $("sySynth").innerHTML =
+        head +
+        rows +
+        "</tbody><tfoot>" +
+        gen +
+        "</tfoot></table><p class=\"hint\">Tonnage horaire = tonnage du poste / heures d'ouverture du poste (tonnage du jour réparti entre les postes selon le programme de laminage et le temps de marche). Pourcentages = temps d'arrêt du type / ouverture du poste" +
+        (eqExclLabel() ? ", " + esc(eqExclLabel()) : "") +
+        ". Médailles : 1 or, 2 argent, 3 bronze, 4 cuivre.</p>";
+    }
+    wkWire(
+      "sy",
+      function () {
+        return synWeek();
+      },
+      function (a) {
+        ui.syWeek = eqWeekKey(a);
+        renderSynth();
+      },
+    );
     function eqShifts(fromKey, toKey) {
       var out = [];
       for (var k = fromKey; k <= toKey; k = rotAddDays(k, 1)) {
@@ -17362,6 +17651,7 @@
             open: openMs,
             stop: stopMs,
             excl: sp.excl,
+            cat: sp.cat,
             a: s[1],
           });
         });
@@ -17529,6 +17819,7 @@
         });
       }
       eqLastDia = { dia: dia, tot: diaTot };
+      renderSynth();
       $("eqSub").textContent =
         "Du " +
         frDay(ui.eqFrom) +
@@ -17864,7 +18155,11 @@
           head +
           '<div class="nc-pdf"><div class="kpis">' +
           $("eqKpis").innerHTML +
-          "</div><h3>Taux de marche par équipe et par semaine</h3>" +
+          "</div><h3>" +
+          esc($("syTitle").textContent) +
+          "</h3>" +
+          $("sySynth").innerHTML +
+          "<h3>Taux de marche par équipe et par semaine</h3>" +
           $("eqChart").innerHTML +
           $("eqTable").innerHTML +
           ($("eqDetailBox").hidden
