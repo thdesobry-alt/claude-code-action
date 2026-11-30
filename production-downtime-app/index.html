@@ -3868,7 +3868,7 @@
     // ---------- Base commune : fichier JSON dans un dossier partagé ----------
     // Chrome / Edge : la page lit et réécrit le fichier choisi. Avant chaque écriture,
     // le fichier est relu et fusionné (fusion à 3 voies) pour ne pas écraser les
-    // modifications faites entre-temps par un autre poste. Relecture toutes les 10 s.
+    // modifications faites entre-temps par un autre poste. Relecture toutes les minutes.
     var fileHandle = null,
       fileWritable = false,
       fileBase = null,
@@ -4342,7 +4342,7 @@
       flushFile();
     }
     async function pollFile() {
-      // enregistrement en échec : nouvel essai à chaque relecture (toutes les 10 s), sauf autorisation à redonner
+      // enregistrement en échec : nouvel essai à chaque relecture (toutes les minutes), sauf autorisation à redonner
       if (fileHandle && fileErr && !fileSaving && fileErr.kind !== "perm") {
         flushFile();
         return;
@@ -4435,7 +4435,7 @@
       fileStoredName = hd.name;
       ui.rangeSet = false;
       clearInterval(filePollTimer);
-      filePollTimer = setInterval(pollFile, 10000);
+      filePollTimer = setInterval(pollFile, 60000);
       refresh();
       renderFileBar();
       toast(
@@ -4520,7 +4520,7 @@
               : fileSavedAt
                 ? "Enregistré à " + fmtDate(fileSavedAt).slice(11, 16)
                 : "Ouverte") +
-          " · mise à jour automatique toutes les 10 s</span>" +
+          " · mise à jour automatique toutes les minutes</span>" +
           '<button class="btn sm" data-file-open>Changer de fichier</button>' +
           (fileErr
             ? '<div class="file-err"><span class="pill late">Non enregistré</span> Dernier essai à ' +
@@ -4938,7 +4938,7 @@
         document.addEventListener("click", once, true);
       }
     }
-    setInterval(pollNc, 10000);
+    setInterval(pollNc, 60000);
     $("ncDbBar").addEventListener("click", function (e) {
       var b = e.target.closest("button");
       if (!b) return;
