@@ -11297,6 +11297,14 @@
               )
             : '<div class="kpi"><div class="l">Taux de marche soudeuse</div><div class="v">—</div></div>';
         })() +
+        (function () {
+          var et = etDayOf(r.key);
+          return et && et.pct != null
+            ? kpiTile("etiq", "% étiquette", et.pct * 100, pct(et.pct))
+            : '<div class="kpi"><div class="l">% étiquette</div><div class="v">—</div>' +
+                (et ? '<div class="kt">liste fardeaux non importée</div>' : "") +
+                "</div>";
+        })() +
         "</div>" +
         '<p class="hint" style="margin-top: 8px">Ouverture ' +
         (open == null ? "non saisie" : fmtOpening(open)) +
@@ -11311,6 +11319,13 @@
             " billettes soudées sur " +
             soudOf(r.key).lam +
             " laminées."
+          : "") +
+        (etDayOf(r.key) && etDayOf(r.key).pct != null
+          ? " Étiquette : " +
+            etDayOf(r.key).inc +
+            " cycles robot incomplets pour " +
+            etDayOf(r.key).n +
+            " fardeaux."
           : "") +
         "</p>" +
         (adm
@@ -19219,6 +19234,13 @@
           d.pct = d.n ? (d.n - d.inc) / d.n : null;
           return d;
         });
+    }
+    // % étiquette d'une journée (null si aucune statistique robot)
+    function etDayOf(day) {
+      var r = etDays(day.slice(0, 7)).filter(function (d) {
+        return d.day === day;
+      })[0];
+      return r || null;
     }
     function renderEtiquette() {
       var m = etMonthVal(),
