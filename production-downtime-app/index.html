@@ -1573,6 +1573,22 @@
     height: 10px;
     background: var(--bar);
   }
+  tr.fd-nc td {
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-weight: 600;
+  }
+  tr.fd-nc td:first-child {
+    box-shadow: inset 3px 0 0 var(--danger);
+  }
+  .fd-nc-key {
+    display: inline-block;
+    padding: 1px 8px;
+    background: var(--danger-soft);
+    color: var(--danger);
+    border-left: 3px solid var(--danger);
+    font-weight: 600;
+  }
   .fd-mini.out {
     background: var(--danger);
   }
@@ -15627,7 +15643,11 @@
         $("fpDays").innerHTML = s + "</svg>";
       }
       // hors tolérance
-      var out = A.out;
+      var out = A.out,
+        ncMap = fdNcMap(),
+        nNc = out.filter(function (o) {
+          return ncMap[fdIdNorm(o[6])];
+        }).length;
       $("fpOut").innerHTML = out.length
         ? '<p class="hint">' +
           out.length +
@@ -15635,14 +15655,26 @@
           fdKg(cfg.tol) +
           " kg de la cible, du plus éloigné au plus proche" +
           (out.length > 300 ? " (300 plus éloignés affichés)" : "") +
-          ".</p>" +
+          "." +
+          (nNc
+            ? ' <span class="fd-nc-key">' + nNc + " fardeau(x) déclaré(s) non conforme(s), écarté(s) de la production</span>"
+            : "") +
+          "</p>" +
           '<table><thead><tr><th>Date</th><th>Coulée</th><th>Qualité</th><th>Diamètre</th><th>Longueur</th><th class="num">Poids</th><th class="num">Cible</th><th class="num">Écart</th><th>Poste</th><th>ID</th></tr></thead><tbody>' +
           out
             .slice(0, 300)
             .map(function (o) {
-              var e = o[1] - o[8];
+              var e = o[1] - o[8],
+                x = ncMap[fdIdNorm(o[6])];
               return (
-                "<tr><td>" +
+                (x
+                  ? '<tr class="fd-nc" title="Non conforme du ' +
+                    esc(frDay(x.date)) +
+                    (x.code ? " · " + esc(ncCodeName(x.code)) : "") +
+                    (x.desc ? " · " + esc(x.desc) : "") +
+                    '">'
+                  : "<tr>") +
+                "<td>" +
                 fmtDate(o[0]).slice(0, 16) +
                 "</td><td>" +
                 esc(o[4]) +
@@ -15664,6 +15696,7 @@
                 esc(o[5]) +
                 "</td><td>" +
                 esc(o[6]) +
+                (x ? ' <span class="pill late">NC</span>' : "") +
                 "</td></tr>"
               );
             })
@@ -15672,6 +15705,41 @@
         : '<div class="empty">Aucun fardeau hors tolérance sur cette sélection.</div>';
     }
     var fdLastDL = [];
+    // numéros de fardeaux déclarés non conformes : « 5198276 », « 5196642 à 5196645 », « 5200463+64 », « 5200775;80;85 »
+    function fdIdNorm(v) {
+      return String(v == null ? "" : v).replace(/\D/g, "").replace(/^0+/, "");
+    }
+    function fdNcIds(txt) {
+      var ids = [],
+        base = "",
+        t = String(txt || "").replace(/\s+(?:à|a|au|-)\s+/gi, "~");
+      t.split(/[;,+\/&\s]+/).forEach(function (tok) {
+        var m = tok.match(/^(\d+)(?:~(\d+))?$/);
+        if (!m) return;
+        var a = m[1];
+        if (base && a.length < base.length) a = base.slice(0, base.length - a.length) + a; // « +64 » : fin du numéro
+        else base = a;
+        ids.push(a);
+        if (m[2]) {
+          var b = m[2].length < a.length ? a.slice(0, a.length - m[2].length) + m[2] : m[2],
+            na = +a,
+            nb = +b;
+          for (var k = na + 1; k <= nb && k - na <= 50; k++) ids.push(String(k));
+        }
+      });
+      return ids.map(fdIdNorm).filter(function (x) {
+        return x.length >= 4;
+      });
+    }
+    function fdNcMap() {
+      var m = {};
+      ncList().forEach(function (x) {
+        fdNcIds(x.fardeau).forEach(function (id) {
+          m[id] = x;
+        });
+      });
+      return m;
+    }
     // accès depuis le CR journalier : poids des fardeaux de la journée affichée, puis retour au CR
     $("crFard").addEventListener("click", function () {
       ui.fpFrom = ui.fpTo = crRange().key;
