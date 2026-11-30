@@ -1570,18 +1570,38 @@
       inset 0 -4px 0 rgba(0, 0, 0, 0.18);
   }
   .medal-big.m1 {
-    background: radial-gradient(circle at 35% 30%, #ffe27a, #d4a514 60%, #a77f00);
+    background: radial-gradient(
+      circle at 35% 30%,
+      #ffe27a,
+      #d4a514 60%,
+      #a77f00
+    );
     color: #3d2d00;
   }
   .medal-big.m2 {
-    background: radial-gradient(circle at 35% 30%, #f1f3f5, #a7adb4 60%, #7d838a);
+    background: radial-gradient(
+      circle at 35% 30%,
+      #f1f3f5,
+      #a7adb4 60%,
+      #7d838a
+    );
     color: #22262a;
   }
   .medal-big.m3 {
-    background: radial-gradient(circle at 35% 30%, #e6a46a, #b0703a 60%, #84501f);
+    background: radial-gradient(
+      circle at 35% 30%,
+      #e6a46a,
+      #b0703a 60%,
+      #84501f
+    );
   }
   .medal-big.m4 {
-    background: radial-gradient(circle at 35% 30%, #c27a55, #8a4b2d 60%, #62311a);
+    background: radial-gradient(
+      circle at 35% 30%,
+      #c27a55,
+      #8a4b2d 60%,
+      #62311a
+    );
   }
   .medal-big.none {
     background: var(--surface-2);
@@ -1683,6 +1703,18 @@
   }
   .eq-table td .muted {
     font-size: 11px;
+  }
+  svg.sd-svg {
+    max-width: 1000px;
+  }
+  .chart .sd-bar.ok {
+    fill: var(--ok);
+  }
+  .chart .sd-bar.warn {
+    fill: var(--accent);
+  }
+  .chart .sd-bar.bad {
+    fill: var(--danger);
   }
   svg.fd-svg {
     max-width: 1000px;
@@ -2007,6 +2039,9 @@
     </button>
     <button role="tab" data-tab="fpoids" aria-selected="false">
       Poids des fardeaux
+    </button>
+    <button role="tab" data-tab="soudeuse" aria-selected="false">
+      Soudeuse
     </button>
     <button role="tab" data-tab="rotation" aria-selected="false">
       Rotation
@@ -2905,9 +2940,13 @@
           <button class="btn" id="eqWkNext" aria-label="Semaine suivante">
             ▶
           </button>
-<button class="btn" id="eqMoPrev" aria-label="Mois précédent">◀</button>
+          <button class="btn" id="eqMoPrev" aria-label="Mois précédent">
+            ◀
+          </button>
           <label class="f">Mois<input type="month" id="eqMonth" /></label>
-          <button class="btn" id="eqMoNext" aria-label="Mois suivant">▶</button>
+          <button class="btn" id="eqMoNext" aria-label="Mois suivant">
+            ▶
+          </button>
           <label class="f">Du<input type="date" id="eqFrom" /></label>
           <label class="f">Au<input type="date" id="eqTo" /></label>
           <button class="btn" id="eqCopy">Copier pour Excel</button>
@@ -2942,22 +2981,30 @@
         <h2 class="cr-h" id="syTitle">Classement des équipes</h2>
         <div class="row">
           <div class="seg" role="group" aria-label="Période du classement">
-            <button type="button" id="syModeW" aria-pressed="true">Semaine</button>
-            <button type="button" id="syModeM" aria-pressed="false">Mois</button>
+            <button type="button" id="syModeW" aria-pressed="true">
+              Semaine
+            </button>
+            <button type="button" id="syModeM" aria-pressed="false">
+              Mois
+            </button>
           </div>
           <span class="row" id="syWkCtl">
-          <button class="btn" id="syWkPrev" aria-label="Semaine précédente">
-            ◀
-          </button>
-          <label class="f">Semaine<input type="week" id="syWeek" /></label>
-          <button class="btn" id="syWkNext" aria-label="Semaine suivante">
-            ▶
-          </button>
+            <button class="btn" id="syWkPrev" aria-label="Semaine précédente">
+              ◀
+            </button>
+            <label class="f">Semaine<input type="week" id="syWeek" /></label>
+            <button class="btn" id="syWkNext" aria-label="Semaine suivante">
+              ▶
+            </button>
           </span>
           <span class="row" id="syMoCtl" hidden>
-          <button class="btn" id="syMoPrev" aria-label="Mois précédent">◀</button>
-          <label class="f">Mois<input type="month" id="syMonth" /></label>
-          <button class="btn" id="syMoNext" aria-label="Mois suivant">▶</button>
+            <button class="btn" id="syMoPrev" aria-label="Mois précédent">
+              ◀
+            </button>
+            <label class="f">Mois<input type="month" id="syMonth" /></label>
+            <button class="btn" id="syMoNext" aria-label="Mois suivant">
+              ▶
+            </button>
           </span>
           <button class="btn primary" id="syPdf">Exporter en PDF</button>
         </div>
@@ -2972,6 +3019,39 @@
     <div class="panel stack" id="eqDetailBox" hidden>
       <h2 class="cr-h" id="eqDetailTitle">Détail des postes</h2>
       <div class="scroll" id="eqDetail"></div>
+    </div>
+  </section>
+
+  <section data-panel="soudeuse" class="stack" hidden>
+    <div class="panel stack">
+      <div
+        class="row"
+        style="justify-content: space-between; align-items: flex-end"
+      >
+        <div>
+          <h2>Soudeuse</h2>
+          <p class="hint">
+            Taux de marche de la soudeuse = billettes soudées / billettes
+            laminées, par journée de production (8h à 8h), d'après la base
+            production. L'objectif se règle dans le menu
+            <a href="#" data-go-tab="kpi">KPI - Objectifs</a>.
+          </p>
+        </div>
+        <div class="row">
+          <button class="btn" id="sdPrev" aria-label="Mois précédent">
+            ◀
+          </button>
+          <label class="f">Mois<input type="month" id="sdMonth" /></label>
+          <button class="btn" id="sdNext" aria-label="Mois suivant">▶</button>
+          <button class="btn" id="sdCopy">Copier pour Excel</button>
+        </div>
+      </div>
+      <div class="kpis" id="sdKpis"></div>
+    </div>
+    <div class="panel stack">
+      <h2 class="cr-h">Taux de marche de la soudeuse par journée</h2>
+      <div id="sdChart"></div>
+      <div class="scroll" id="sdTable"></div>
     </div>
   </section>
 
@@ -7064,6 +7144,9 @@
           tonnes: f.tonnes,
           ouverture: f.ouverture,
           lignes: f.lignes,
+          bDef: f.bDef,
+          bLam: f.bLam,
+          bSoud: f.bSoud,
           src: "file",
         };
       return production[day] || {};
@@ -7076,6 +7159,16 @@
         var k = String(rp.dateDebut || "").slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
         var o = (out[k] = out[k] || { tonnes: 0, ouverture: null, lignes: [] });
+        // billettes (soudeuse) : défournées, laminées, soudées
+        [
+          ["bDef", "billettesDefournees"],
+          ["bLam", "billettesLaminees"],
+          ["bSoud", "billettesSoudees"],
+        ].forEach(function (f) {
+          var n = rp[f[1]];
+          if (n != null && n !== "" && !isNaN(+n))
+            o[f[0]] = (o[f[0]] || 0) + +n;
+        });
         var t = 0;
         (rp.lignes || []).forEach(function (l) {
           var tn =
@@ -7625,6 +7718,15 @@
         },
         dir: -1,
         d: 2,
+      },
+      {
+        k: "soud",
+        label: "Taux de marche soudeuse",
+        unit: function () {
+          return "%";
+        },
+        dir: 1,
+        d: 1,
       },
       {
         k: "nc",
@@ -11100,6 +11202,17 @@
         '<div class="kpi"><div class="l">Temps d\'arrêt</div><div class="v">' +
         fmtHM(stopMs) +
         "</div></div>" +
+        (function () {
+          var sd = soudOf(r.key);
+          return sd
+            ? kpiTile(
+                "soud",
+                "Taux de marche soudeuse",
+                sd.taux * 100,
+                pct(sd.taux),
+              )
+            : '<div class="kpi"><div class="l">Taux de marche soudeuse</div><div class="v">—</div></div>';
+        })() +
         "</div>" +
         '<p class="hint" style="margin-top: 8px">Ouverture ' +
         (open == null ? "non saisie" : fmtOpening(open)) +
@@ -11107,7 +11220,15 @@
         (run == null ? "—" : fmtHM(run)) +
         " · manque billettes (26) non pris en compte : " +
         fmtHM(mb) +
-        " · les arrêts 51 cycle sont exclus.</p>" +
+        " · les arrêts 51 cycle sont exclus." +
+        (soudOf(r.key)
+          ? " Soudeuse : " +
+            soudOf(r.key).soud +
+            " billettes soudées sur " +
+            soudOf(r.key).lam +
+            " laminées."
+          : "") +
+        "</p>" +
         (adm
           ? '<div class="row" style="margin-top: 8px"><label class="f">Production (t)<input data-crpd="tonnes" inputmode="decimal" value="' +
             (tons == null ? "" : String(tons).replace(".", ",")) +
@@ -14441,6 +14562,7 @@
         tab === "canalyse" ||
         tab === "rotation" ||
         tab === "equipes" ||
+        tab === "soudeuse" ||
         tab === "cr" ||
         tab === "home" ||
         tab === "nc" ||
@@ -14459,6 +14581,7 @@
       if (tab === "csaisie") renderChSaisie();
       if (tab === "canalyse") renderChAnalyse();
       if (tab === "rotation") renderRotation();
+      if (tab === "soudeuse") renderSoudeuse();
       if (tab === "equipes") renderEquipes();
       if (tab === "kpi") renderKpiCfg();
       if (tab === "nc") renderNC();
@@ -17680,7 +17803,15 @@
       if (!ks.length) return v.n + " poste(s)";
       return ks
         .map(function (d) {
-          return '<span class="sy-dp">' + dn[d] + " poste" + (dn[d] > 1 ? "s" : "") + " " + (d === "?" ? "sans programme" : "Ø" + d) + "</span>";
+          return (
+            '<span class="sy-dp">' +
+            dn[d] +
+            " poste" +
+            (dn[d] > 1 ? "s" : "") +
+            " " +
+            (d === "?" ? "sans programme" : "Ø" + d) +
+            "</span>"
+          );
         })
         .join("");
     }
@@ -17716,12 +17847,25 @@
           return (
             '<th class="sy-team">' +
             (rk
-              ? '<div class="medal-big m' + rk + '" title="' + rk + (rk === 1 ? "er" : "e") + " au taux de marche (" + MEDALS[rk - 1] + ')">' + rk + "</div>"
+              ? '<div class="medal-big m' +
+                rk +
+                '" title="' +
+                rk +
+                (rk === 1 ? "er" : "e") +
+                " au taux de marche (" +
+                MEDALS[rk - 1] +
+                ')">' +
+                rk +
+                "</div>"
               : '<div class="medal-big none">—</div>') +
             '<div class="sy-tname">Équipe ' +
             rotChip(t) +
             "</div>" +
-            (S.V[t].taux != null ? '<div class="sy-ttaux">' + synFmt("taux", S.V[t].taux) + "</div>" : "") +
+            (S.V[t].taux != null
+              ? '<div class="sy-ttaux">' +
+                synFmt("taux", S.V[t].taux) +
+                "</div>"
+              : "") +
             '<div class="sy-dn">' +
             synDiamPosts(S.V[t]) +
             "</div></th>"
@@ -17756,7 +17900,7 @@
       $("sySynth").innerHTML =
         head +
         rows +
-        "</tbody></table><p class=\"hint\">Grande médaille : classement au taux de marche. Pourcentages = temps d'arrêt du type / ouverture du poste" +
+        '</tbody></table><p class="hint">Grande médaille : classement au taux de marche. Pourcentages = temps d\'arrêt du type / ouverture du poste' +
         (eqExclLabel() ? ", " + esc(eqExclLabel()) : "") +
         ". Médailles : 1 or, 2 argent, 3 bronze, 4 cuivre.</p>";
     }
@@ -17793,9 +17937,15 @@
           " · Arrêts de production RIVA</div>";
       b.disabled = true;
       b.textContent = "Préparation du PDF…";
-      rivaMakePdf(body, "Classement-equipes_" + periodFileTag(r.a, r.b) + ".pdf", true)
+      rivaMakePdf(
+        body,
+        "Classement-equipes_" + periodFileTag(r.a, r.b) + ".pdf",
+        true,
+      )
         .catch(function () {
-          toast("Le PDF n'a pas pu être généré (bibliothèque PDF inaccessible sur ce réseau).");
+          toast(
+            "Le PDF n'a pas pu être généré (bibliothèque PDF inaccessible sur ce réseau).",
+          );
         })
         .then(function () {
           b.disabled = false;
@@ -17916,14 +18066,30 @@
       var v = wkOf(a, b);
       if (v) return "Semaine " + +v.slice(6) + " " + v.slice(0, 4);
       var m = moOf(a, b);
-      return m ? "Mois de " + MONTHS[+m.slice(5) - 1] + " " + m.slice(0, 4) : "";
+      return m
+        ? "Mois de " + MONTHS[+m.slice(5) - 1] + " " + m.slice(0, 4)
+        : "";
     }
     // période en gros dans l'en-tête vert des PDF : « SEMAINE 48 » ou « OCTOBRE » (année en dessous)
     function bigPeriod(a, b) {
       var w = wkOf(a, b),
         m = moOf(a, b);
-      if (w) return '<div class="bigper">Semaine ' + +w.slice(6) + "<small>" + w.slice(0, 4) + "</small></div>";
-      if (m) return '<div class="bigper">' + MONTHS[+m.slice(5) - 1] + "<small>" + m.slice(0, 4) + "</small></div>";
+      if (w)
+        return (
+          '<div class="bigper">Semaine ' +
+          +w.slice(6) +
+          "<small>" +
+          w.slice(0, 4) +
+          "</small></div>"
+        );
+      if (m)
+        return (
+          '<div class="bigper">' +
+          MONTHS[+m.slice(5) - 1] +
+          "<small>" +
+          m.slice(0, 4) +
+          "</small></div>"
+        );
       return "";
     }
     // mois « AAAA-MM » <-> du 1er au dernier jour
@@ -17931,7 +18097,10 @@
       var m = String(val || "").match(/^(\d{4})-(\d{2})$/);
       if (!m) return null;
       var last = new Date(+m[1], +m[2], 0, 12).getDate();
-      return { a: m[1] + "-" + m[2] + "-01", b: m[1] + "-" + m[2] + "-" + pad(last) };
+      return {
+        a: m[1] + "-" + m[2] + "-01",
+        b: m[1] + "-" + m[2] + "-" + pad(last),
+      };
     }
     function moOf(a, b) {
       if (!a || !b || a.slice(8) !== "01") return "";
@@ -17939,7 +18108,9 @@
       return r && r.b === b ? a.slice(0, 7) : "";
     }
     function periodFileTag(a, b) {
-      return wkOf(a, b) ? wkOf(a, b).replace("-W", "_S") : moOf(a, b) || a + "_" + b;
+      return wkOf(a, b)
+        ? wkOf(a, b).replace("-W", "_S")
+        : moOf(a, b) || a + "_" + b;
     }
     function moShift(val, n) {
       var y = +val.slice(0, 4),
@@ -17952,7 +18123,10 @@
         var r = moRange(this.value);
         if (r) set(r.a, r.b);
       });
-      [[px + "MoPrev", -1], [px + "MoNext", 1]].forEach(function (x) {
+      [
+        [px + "MoPrev", -1],
+        [px + "MoNext", 1],
+      ].forEach(function (x) {
         $(x[0]).addEventListener("click", function () {
           var r = get(),
             cur = moOf(r.a, r.b),
@@ -18595,6 +18769,270 @@
       }
     });
 
+    // ---------- Soudeuse : taux de marche = billettes soudées / billettes laminées (base production) ----------
+    function soudOf(day) {
+      var v = prodGet(day),
+        lam = v.bLam != null ? v.bLam : v.bDef;
+      if (v.bSoud == null || !(lam > 0)) return null;
+      return { def: v.bDef, lam: lam, soud: v.bSoud, taux: v.bSoud / lam };
+    }
+    function sdMonthVal() {
+      if (!ui.sdMonth) {
+        var keys = Object.keys(prodFile)
+          .filter(function (k) {
+            return soudOf(k);
+          })
+          .sort();
+        ui.sdMonth = (
+          keys[keys.length - 1] || rotKey(prodDay(Date.now()))
+        ).slice(0, 7);
+      }
+      return ui.sdMonth;
+    }
+    var sdLastRows = [];
+    function renderSoudeuse() {
+      var m = sdMonthVal(),
+        rg = moRange(m),
+        ae = document.activeElement;
+      if (!(ae && ae.id === "sdMonth")) $("sdMonth").value = m;
+      var rows = [],
+        L = 0,
+        So = 0;
+      for (var k = rg.a; k <= rg.b; k = rotAddDays(k, 1)) {
+        var s = soudOf(k);
+        if (!s) continue;
+        rows.push({ k: k, s: s });
+        L += s.lam;
+        So += s.soud;
+      }
+      sdLastRows = rows;
+      var tm = L ? So / L : null,
+        best = null,
+        worst = null;
+      rows.forEach(function (r) {
+        if (!best || r.s.taux > best.s.taux) best = r;
+        if (!worst || r.s.taux < worst.s.taux) worst = r;
+      });
+      if (!rows.length) {
+        $("sdKpis").innerHTML = "";
+        $("sdChart").innerHTML = "";
+        $("sdTable").innerHTML =
+          '<div class="empty">' +
+          (Object.keys(prodFile).length
+            ? "Aucune donnée de soudure dans la base production pour ce mois."
+            : "Base production non connectée : choisissez le fichier base_production_laminoir.json (bandeau en haut de page).") +
+          "</div>";
+        return;
+      }
+      $("sdKpis").innerHTML =
+        kpiTile("soud", "Taux de marche soudeuse (mois)", tm * 100, pct(tm)) +
+        '<div class="kpi"><div class="l">Billettes soudées</div><div class="v">' +
+        So.toLocaleString("fr-FR") +
+        '</div><div class="muted">sur ' +
+        L.toLocaleString("fr-FR") +
+        " laminées · " +
+        (L - So).toLocaleString("fr-FR") +
+        " non soudées</div></div>" +
+        '<div class="kpi"><div class="l">Meilleure journée</div><div class="v">' +
+        pct(best.s.taux) +
+        '</div><div class="muted">' +
+        frDay(best.k) +
+        "</div></div>" +
+        '<div class="kpi"><div class="l">Moins bonne journée</div><div class="v">' +
+        pct(worst.s.taux) +
+        '</div><div class="muted">' +
+        frDay(worst.k) +
+        "</div></div>";
+      // barres par journée
+      var W = 1000,
+        H = 260,
+        Lm = 46,
+        R = 12,
+        T0 = 16,
+        B0 = 30,
+        cw = W - Lm - R,
+        ch = H - T0 - B0,
+        lo = 1;
+      rows.forEach(function (r) {
+        if (r.s.taux < lo) lo = r.s.taux;
+      });
+      lo = Math.max(0, Math.floor((lo - 0.02) * 20) / 20);
+      var bw = cw / rows.length,
+        Y = function (v) {
+          return T0 + ch - ((v - lo) / (1 - lo)) * ch;
+        },
+        obj = kpiNum((kpi.soud || {}).obj),
+        svg =
+          '<svg class="chart sd-svg" viewBox="0 0 ' +
+          W +
+          " " +
+          H +
+          '" role="img" aria-label="Taux de marche de la soudeuse par journée">';
+      for (var g = lo; g <= 1.0001; g += 0.05)
+        svg +=
+          '<line class="grid" x1="' +
+          Lm +
+          '" x2="' +
+          (W - R) +
+          '" y1="' +
+          Y(g) +
+          '" y2="' +
+          Y(g) +
+          '" /><text x="' +
+          (Lm - 6) +
+          '" y="' +
+          (Y(g) + 4) +
+          '" text-anchor="end">' +
+          Math.round(g * 100) +
+          " %</text>";
+      rows.forEach(function (r, i) {
+        var x = Lm + i * bw,
+          st = kpiState("soud", r.s.taux * 100),
+          cls = st
+            ? st.cls === "kpi-ok"
+              ? " ok"
+              : st.cls === "kpi-warn"
+                ? " warn"
+                : " bad"
+            : "";
+        svg +=
+          "<g><title>" +
+          frDay(r.k) +
+          " : " +
+          pct(r.s.taux) +
+          " (" +
+          r.s.soud +
+          " soudées / " +
+          r.s.lam +
+          " laminées)</title>" +
+          '<rect class="bar sd-bar' +
+          cls +
+          '" x="' +
+          (x + bw * 0.15) +
+          '" y="' +
+          Y(r.s.taux) +
+          '" width="' +
+          bw * 0.7 +
+          '" height="' +
+          (T0 + ch - Y(r.s.taux)) +
+          '" /></g>' +
+          (bw > 26
+            ? '<text class="val" x="' +
+              (x + bw / 2) +
+              '" y="' +
+              (Y(r.s.taux) - 4) +
+              '" text-anchor="middle" font-size="9">' +
+              (r.s.taux * 100).toFixed(1).replace(".", ",") +
+              "</text>"
+            : "") +
+          '<text x="' +
+          (x + bw / 2) +
+          '" y="' +
+          (H - 12) +
+          '" text-anchor="middle">' +
+          +r.k.slice(8) +
+          "</text>";
+      });
+      if (obj != null && obj / 100 >= lo)
+        svg +=
+          '<line class="ch-limit" x1="' +
+          Lm +
+          '" x2="' +
+          (W - R) +
+          '" y1="' +
+          Y(obj / 100) +
+          '" y2="' +
+          Y(obj / 100) +
+          '" /><text class="ch-limit-t" x="' +
+          (W - R) +
+          '" y="' +
+          (Y(obj / 100) - 5) +
+          '" text-anchor="end">objectif ' +
+          fmtNum(obj, 1) +
+          " %</text>";
+      $("sdChart").innerHTML = svg + "</svg>";
+      $("sdTable").innerHTML =
+        '<table><thead><tr><th>Journée</th><th class="num">Billettes défournées</th><th class="num">Billettes laminées</th><th class="num">Billettes soudées</th><th class="num">Non soudées</th><th class="num">Taux de marche soudeuse</th></tr></thead><tbody>' +
+        rows
+          .slice()
+          .reverse()
+          .map(function (r) {
+            return (
+              "<tr><td>" +
+              frDay(r.k) +
+              '</td><td class="num">' +
+              (r.s.def != null ? r.s.def : "—") +
+              '</td><td class="num">' +
+              r.s.lam +
+              '</td><td class="num">' +
+              r.s.soud +
+              '</td><td class="num">' +
+              (r.s.lam - r.s.soud) +
+              '</td><td class="num"><strong>' +
+              kpiSpan("soud", r.s.taux * 100, pct(r.s.taux)) +
+              "</strong></td></tr>"
+            );
+          })
+          .join("") +
+        '</tbody><tfoot><tr><td>Mois</td><td></td><td class="num">' +
+        L +
+        '</td><td class="num">' +
+        So +
+        '</td><td class="num">' +
+        (L - So) +
+        '</td><td class="num"><strong>' +
+        kpiSpan("soud", tm * 100, pct(tm)) +
+        "</strong></td></tr></tfoot></table>";
+    }
+    $("sdMonth").addEventListener("change", function () {
+      if (/^\d{4}-\d{2}$/.test(this.value)) ui.sdMonth = this.value;
+      renderSoudeuse();
+    });
+    $("sdPrev").addEventListener("click", function () {
+      ui.sdMonth = moShift(sdMonthVal(), -1);
+      renderSoudeuse();
+    });
+    $("sdNext").addEventListener("click", function () {
+      ui.sdMonth = moShift(sdMonthVal(), 1);
+      renderSoudeuse();
+    });
+    $("sdCopy").addEventListener("click", function () {
+      var L = [
+        [
+          "Journée",
+          "Billettes défournées",
+          "Billettes laminées",
+          "Billettes soudées",
+          "Non soudées",
+          "Taux de marche soudeuse (%)",
+        ].join("\t"),
+      ];
+      sdLastRows.forEach(function (r) {
+        L.push(
+          [
+            frDay(r.k),
+            r.s.def != null ? r.s.def : "",
+            r.s.lam,
+            r.s.soud,
+            r.s.lam - r.s.soud,
+            (r.s.taux * 100).toFixed(1).replace(".", ","),
+          ].join("\t"),
+        );
+      });
+      try {
+        navigator.clipboard.writeText(L.join("\n")).then(
+          function () {
+            toast("Tableau copié : collez dans Excel");
+          },
+          function () {
+            toast("Copie refusée par le navigateur");
+          },
+        );
+      } catch (e) {
+        toast("Copie refusée par le navigateur");
+      }
+    });
+
     var HOME_MENU = [
       [
         "Saisie",
@@ -18633,6 +19071,10 @@
           [
             "equipes",
             "Taux de marche par équipe et par semaine, selon la rotation",
+          ],
+          [
+            "soudeuse",
+            "Taux de marche de la soudeuse : billettes soudées / laminées",
           ],
           [
             "canalyse",
