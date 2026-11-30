@@ -1519,6 +1519,64 @@
   .sy-table td {
     vertical-align: middle;
   }
+  .sy-table th.sy-team {
+    text-align: center;
+    text-transform: none;
+    letter-spacing: 0;
+    padding: 10px 6px;
+    vertical-align: bottom;
+  }
+  .sy-tname {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-top: 6px;
+  }
+  .sy-ttaux {
+    font-family: var(--font-data);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .medal-big {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 800;
+    color: #fff;
+    border: 3px solid rgba(255, 255, 255, 0.6);
+    box-shadow:
+      0 0 0 2px rgba(0, 0, 0, 0.12),
+      inset 0 -4px 0 rgba(0, 0, 0, 0.18);
+  }
+  .medal-big.m1 {
+    background: radial-gradient(circle at 35% 30%, #ffe27a, #d4a514 60%, #a77f00);
+    color: #3d2d00;
+  }
+  .medal-big.m2 {
+    background: radial-gradient(circle at 35% 30%, #f1f3f5, #a7adb4 60%, #7d838a);
+    color: #22262a;
+  }
+  .medal-big.m3 {
+    background: radial-gradient(circle at 35% 30%, #e6a46a, #b0703a 60%, #84501f);
+  }
+  .medal-big.m4 {
+    background: radial-gradient(circle at 35% 30%, #c27a55, #8a4b2d 60%, #62311a);
+  }
+  .medal-big.none {
+    background: var(--surface-2);
+    color: var(--muted);
+    box-shadow: none;
+    border-color: var(--line);
+  }
+  .sy-pdf .sy-table {
+    font-size: 12px;
+  }
   .sy-table td.sy-best {
     background: var(--surface-2);
     font-weight: 600;
@@ -2852,6 +2910,7 @@
           <button class="btn" id="syWkNext" aria-label="Semaine suivante">
             ▶
           </button>
+          <button class="btn primary" id="syPdf">Exporter en PDF</button>
         </div>
       </div>
       <div class="scroll" id="sySynth"></div>
@@ -17407,7 +17466,6 @@
     // ---------- Classement des équipes : tableau synthétique d'une semaine ----------
     // critères : tonnage horaire et taux de marche (plus haut = mieux), % d'arrêt par type (plus bas = mieux)
     var SYN_CRIT = [
-      ["th", "Tonnage horaire", 1],
       ["taux", "Taux de marche", 1],
       ["rtrain", "% raboulotage train", -1],
       ["rcurs", "% raboulotage curseur", -1],
@@ -17554,9 +17612,16 @@
       var head =
         '<table class="sy-table"><thead><tr><th>Critère</th>' +
         ROT_TEAMS.map(function (t) {
+          var rk = S.R.taux[t];
           return (
-            '<th class="num">Équipe ' +
+            '<th class="sy-team">' +
+            (rk
+              ? '<div class="medal-big m' + rk + '" title="' + rk + (rk === 1 ? "er" : "e") + " au taux de marche (" + MEDALS[rk - 1] + ')">' + rk + "</div>"
+              : '<div class="medal-big none">—</div>') +
+            '<div class="sy-tname">Équipe ' +
             rotChip(t) +
+            "</div>" +
+            (S.V[t].taux != null ? '<div class="sy-ttaux">' + synFmt("taux", S.V[t].taux) + "</div>" : "") +
             '<div class="muted">' +
             S.V[t].n +
             " poste(s)</div></th>"
@@ -17605,10 +17670,41 @@
         rows +
         "</tbody><tfoot>" +
         gen +
-        "</tfoot></table><p class=\"hint\">Tonnage horaire = tonnage du poste / heures d'ouverture du poste (tonnage du jour réparti entre les postes selon le programme de laminage et le temps de marche). Pourcentages = temps d'arrêt du type / ouverture du poste" +
+        "</tfoot></table><p class=\"hint\">Grande médaille : classement au taux de marche. Pourcentages = temps d'arrêt du type / ouverture du poste" +
         (eqExclLabel() ? ", " + esc(eqExclLabel()) : "") +
         ". Médailles : 1 or, 2 argent, 3 bronze, 4 cuivre.</p>";
     }
+    $("syPdf").addEventListener("click", function () {
+      if (!synLast || !synLast.S.sh.length) {
+        toast("Aucun poste avec données sur cette semaine.");
+        return;
+      }
+      var b = this,
+        r = synLast.r,
+        body =
+          '<div class="hd"><div class="brand">RIVA</div><h1>Classement des équipes</h1><div class="per">' +
+          wkLabel(r.a, r.b) +
+          " · du " +
+          frDay(r.a) +
+          " au " +
+          frDay(r.b) +
+          (eqExclLabel() ? " · " + esc(eqExclLabel()) : "") +
+          '</div></div><div class="nc-pdf sy-pdf">' +
+          $("sySynth").innerHTML +
+          '</div><div class="foot">Document établi le ' +
+          new Date().toLocaleDateString("fr-FR") +
+          " · Arrêts de production RIVA</div>";
+      b.disabled = true;
+      b.textContent = "Préparation du PDF…";
+      rivaMakePdf(body, "Classement-equipes_" + wkVal(r.a).replace("-W", "_S") + ".pdf")
+        .catch(function () {
+          toast("Le PDF n'a pas pu être généré (bibliothèque PDF inaccessible sur ce réseau).");
+        })
+        .then(function () {
+          b.disabled = false;
+          b.textContent = "Exporter en PDF";
+        });
+    });
     wkWire(
       "sy",
       function () {
