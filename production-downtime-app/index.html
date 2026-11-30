@@ -1524,13 +1524,28 @@
     text-transform: none;
     letter-spacing: 0;
     padding: 10px 6px;
-    vertical-align: bottom;
+    vertical-align: top;
   }
   .sy-tname {
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     margin-top: 6px;
+  }
+  .sy-dn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+  .sy-dp {
+    white-space: nowrap;
   }
   .sy-ttaux {
     font-family: var(--font-data);
@@ -17437,7 +17452,7 @@
       });
       var res = {};
       Object.keys(run).forEach(function (tm) {
-        var o = (res[tm] = { t: 0, td: 0, kg: 0 });
+        var o = (res[tm] = { t: 0, td: 0, kg: 0, run: run[tm] });
         Object.keys(run[tm]).forEach(function (dk) {
           var dm = +dk,
             share = run[tm][dk] / tot[dk],
@@ -17503,10 +17518,19 @@
         (byDay[x.key] = byDay[x.key] || []).push(x);
       });
       ROT_TEAMS.forEach(function (t) {
-        T[t] = { open: 0, stop: 0, n: 0, kg: 0, kgOpen: 0, cat: {} };
+        T[t] = { open: 0, stop: 0, n: 0, kg: 0, kgOpen: 0, cat: {}, dn: {} };
       });
       sh.forEach(function (x) {
         var o = T[x.team];
+        // diamètre du poste : celui du programme de laminage où le poste a le plus marché
+        var dd0 = eqShiftDiamDay(x.key),
+          rn = dd0 && dd0[x.team] && dd0[x.team].run,
+          best = null;
+        Object.keys(rn || {}).forEach(function (d) {
+          if (best == null || rn[d] > rn[best]) best = d;
+        });
+        var dlab = best == null ? "?" : String(+best).replace(".", ",");
+        o.dn[dlab] = (o.dn[dlab] || 0) + 1;
         o.open += x.open;
         o.stop += x.stop;
         o.n++;
@@ -17524,6 +17548,7 @@
         var o = T[t];
         V[t] = {
           n: o.n,
+          dn: o.dn,
           th: o.kgOpen ? o.kg / 1000 / (o.kgOpen / 36e5) : null,
           taux: o.open ? (o.open - o.stop) / o.open : null,
         };
@@ -17590,6 +17615,19 @@
       if (k === "th") return fmtNum(v, 1) + " t/h";
       return (v * 100).toFixed(k === "taux" ? 1 : 2).replace(".", ",") + " %";
     }
+    // « 3 postes Ø25 · 1 poste Ø16 » (diamètre principal de chaque poste, du plus fréquent au moins fréquent)
+    function synDiamPosts(v) {
+      var dn = v.dn || {},
+        ks = Object.keys(dn).sort(function (a, b) {
+          return dn[b] - dn[a] || parseFloat(a) - parseFloat(b);
+        });
+      if (!ks.length) return v.n + " poste(s)";
+      return ks
+        .map(function (d) {
+          return '<span class="sy-dp">' + dn[d] + " poste" + (dn[d] > 1 ? "s" : "") + " " + (d === "?" ? "sans programme" : "Ø" + d) + "</span>";
+        })
+        .join("");
+    }
     var synLast = null;
     function renderSynth() {
       var r = synWeek();
@@ -17622,9 +17660,9 @@
             rotChip(t) +
             "</div>" +
             (S.V[t].taux != null ? '<div class="sy-ttaux">' + synFmt("taux", S.V[t].taux) + "</div>" : "") +
-            '<div class="muted">' +
-            S.V[t].n +
-            " poste(s)</div></th>"
+            '<div class="sy-dn">' +
+            synDiamPosts(S.V[t]) +
+            "</div></th>"
           );
         }).join("") +
         "</tr></thead><tbody>";
