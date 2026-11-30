@@ -3865,8 +3865,8 @@
       },
       daguenet: {
         label: "Saisie · Programme · Production · Fardeaux · Chauffe",
-        open: ["saisie", "prog", "prod", "nc", "fsaisie", "csaisie"],
-        highlight: ["saisie", "fsaisie", "csaisie"],
+        open: ["saisie", "prog", "prod", "nc", "fsaisie", "csaisie", "soudeuse", "etiquette"],
+        highlight: ["saisie", "fsaisie", "csaisie", "soudeuse", "etiquette"],
         msg: "Saisie des arrêts, Programme de laminage, Production, Saisie des fardeaux et Saisie chauffe billettes",
       },
       balem: {
@@ -6513,6 +6513,11 @@
         !canEquipes();
       document.querySelector('nav.tabs [data-tab="equipes"]').hidden =
         !canEquipes();
+      // Soudeuse et Étiquette : Admin et Daguenet
+      document.querySelector('nav.tabs [data-tab="soudeuse"]').hidden =
+        !(isAdmin() || hasExtra("soudeuse"));
+      document.querySelector('nav.tabs [data-tab="etiquette"]').hidden =
+        !(isAdmin() || hasExtra("etiquette"));
       $("btnLogin").hidden = mode === "pending" || unlocked === "admin";
       $("btnLogin").textContent =
         unlocked === "user" ? "Passer en Admin" : "Se connecter";
@@ -14622,6 +14627,8 @@
           (ui.tab === "fsaisie" && !canFard()) ||
           (ui.tab === "csaisie" && !canChauffe()) ||
           ((ui.tab === "rotation" || ui.tab === "equipes") && !canEquipes()) ||
+          (ui.tab === "soudeuse" && !hasExtra("soudeuse")) ||
+          (ui.tab === "etiquette" && !hasExtra("etiquette")) ||
           ui.tab === "kpi" ||
           ui.tab === "couts" ||
           (ui.tab === "nc" && !canNC())) &&
@@ -19138,7 +19145,7 @@
     // config/etiq = {items: {"AAAA-MM-JJ|équipe": {day, eq, cr, cc, ecart, exMin, exDbl, tent, pU, pC, at, by}}}
     // % étiquette (journée) = (nb fardeaux − (Σ cycle robot − Σ cycle complet)) / nb fardeaux
     function canEtiq() {
-      return isAdmin() || hasExtra("fsaisie");
+      return isAdmin() || hasExtra("etiquette");
     }
     function etParse(text) {
       var ok = [],
@@ -19621,6 +19628,8 @@
       couts: "Desobry",
       fsaisie: "Daguenet",
       csaisie: "Daguenet",
+      soudeuse: "Daguenet",
+      etiquette: "Daguenet",
     };
     function renderHome() {
       $("homeMenu").innerHTML = HOME_MENU.map(function (g) {
