@@ -1487,6 +1487,16 @@
   svg.eq-svg {
     max-width: 1000px;
   }
+  .eq-excl {
+    gap: 14px;
+    font-size: 13px;
+  }
+  .eq-excl label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+  }
   .ro-cycle {
     max-width: 820px;
   }
@@ -2759,6 +2769,24 @@
           <button class="btn" id="eqCopy">Copier pour Excel</button>
           <button class="btn primary" id="eqPdf">Exporter en PDF</button>
         </div>
+      </div>
+      <div class="row eq-excl" id="eqExcl">
+        <span class="muted">Exclure du calcul :</span>
+        <label
+          ><input type="checkbox" data-eq-excl="four" /> Chauffe four</label
+        >
+        <label
+          ><input type="checkbox" data-eq-excl="cnl" /> Changements de
+          cannelure</label
+        >
+        <label
+          ><input type="checkbox" data-eq-excl="diam" /> Changements de
+          diamètre</label
+        >
+        <label
+          ><input type="checkbox" data-eq-excl="cage" /> Changements de
+          cage</label
+        >
       </div>
       <div class="kpis" id="eqKpis"></div>
     </div>
@@ -15657,7 +15685,9 @@
           (out.length > 300 ? " (300 plus éloignés affichés)" : "") +
           "." +
           (nNc
-            ? ' <span class="fd-nc-key">' + nNc + " fardeau(x) déclaré(s) non conforme(s), écarté(s) de la production</span>"
+            ? ' <span class="fd-nc-key">' +
+              nNc +
+              " fardeau(x) déclaré(s) non conforme(s), écarté(s) de la production</span>"
             : "") +
           "</p>" +
           '<table><thead><tr><th>Date</th><th>Coulée</th><th>Qualité</th><th>Diamètre</th><th>Longueur</th><th class="num">Poids</th><th class="num">Cible</th><th class="num">Écart</th><th>Poste</th><th>ID</th></tr></thead><tbody>' +
@@ -15707,7 +15737,9 @@
     var fdLastDL = [];
     // numéros de fardeaux déclarés non conformes : « 5198276 », « 5196642 à 5196645 », « 5200463+64 », « 5200775;80;85 »
     function fdIdNorm(v) {
-      return String(v == null ? "" : v).replace(/\D/g, "").replace(/^0+/, "");
+      return String(v == null ? "" : v)
+        .replace(/\D/g, "")
+        .replace(/^0+/, "");
     }
     function fdNcIds(txt) {
       var ids = [],
@@ -15717,14 +15749,19 @@
         var m = tok.match(/^(\d+)(?:~(\d+))?$/);
         if (!m) return;
         var a = m[1];
-        if (base && a.length < base.length) a = base.slice(0, base.length - a.length) + a; // « +64 » : fin du numéro
+        if (base && a.length < base.length)
+          a = base.slice(0, base.length - a.length) + a; // « +64 » : fin du numéro
         else base = a;
         ids.push(a);
         if (m[2]) {
-          var b = m[2].length < a.length ? a.slice(0, a.length - m[2].length) + m[2] : m[2],
+          var b =
+              m[2].length < a.length
+                ? a.slice(0, a.length - m[2].length) + m[2]
+                : m[2],
             na = +a,
             nb = +b;
-          for (var k = na + 1; k <= nb && k - na <= 50; k++) ids.push(String(k));
+          for (var k = na + 1; k <= nb && k - na <= 50; k++)
+            ids.push(String(k));
         }
       });
       return ids.map(fdIdNorm).filter(function (x) {
@@ -17149,6 +17186,52 @@
     // ---------- Résultat par équipe : taux de marche par poste, regroupé par semaine ----------
     // poste de 12 h ; ouverture du poste = 12 h × (ouverture de la journée / 24 h) quand elle est connue.
     // Arrêts pris comme pour le taux de marche journalier (hors 51 cycle et 26 manque billettes).
+    // arrêts que l'on peut exclure du taux de marche par équipe (type d'arrêt = libellé du code FER)
+    var EQ_EXCL = [
+      ["four", "chauffe four", /^four$/i],
+      ["cnl", "changements de cannelure", /^x\s*cnl/i],
+      ["diam", "changements de diamètre", /^x\s*(ø|o|diam)/i],
+      ["cage", "changements de cage", /^x\s*cage/i],
+    ];
+    function eqExclSet() {
+      if (!ui.eqExcl) {
+        ui.eqExcl = {};
+        try {
+          ui.eqExcl =
+            JSON.parse(localStorage.getItem(LOCAL_KEY + "-eqExcl") || "{}") ||
+            {};
+        } catch (e) {}
+      }
+      return ui.eqExcl;
+    }
+    function eqExclOf(s) {
+      var ex = eqExclSet(),
+        n = codeName("fer", s.fer).trim();
+      for (var i = 0; i < EQ_EXCL.length; i++)
+        if (ex[EQ_EXCL[i][0]] && EQ_EXCL[i][2].test(n)) return EQ_EXCL[i][0];
+      return null;
+    }
+    function eqExclLabel() {
+      var ex = eqExclSet(),
+        l = EQ_EXCL.filter(function (x) {
+          return ex[x[0]];
+        }).map(function (x) {
+          return x[1];
+        });
+      return l.length ? "hors " + l.join(", ") : "";
+    }
+    // arrêts d'un poste : temps compté et temps exclu (retiré aussi de l'ouverture : temps neutralisé)
+    function eqStopSplit(a, b) {
+      var r = { stop: 0, excl: 0 };
+      stops.forEach(function (s) {
+        if (isMissingBillet(s)) return;
+        var o = Math.min(s.end, b) - Math.max(s.start, a);
+        if (o <= 0) return;
+        if (eqExclOf(s)) r.excl += o;
+        else r.stop += o;
+      });
+      return r;
+    }
     function eqShifts(fromKey, toKey) {
       var out = [];
       for (var k = fromKey; k <= toKey; k = rotAddDays(k, 1)) {
@@ -17171,14 +17254,16 @@
           [T.day, a, mid, "jour"],
           [T.night, mid, b, "nuit"],
         ].forEach(function (s) {
-          var openMs = (s[2] - s[1]) * ratio,
-            stopMs = Math.min(openMs, stopTimeIn(s[1], s[2]));
+          var sp = eqStopSplit(s[1], s[2]),
+            openMs = Math.max(0, (s[2] - s[1]) * ratio - sp.excl),
+            stopMs = Math.min(openMs, sp.stop);
           out.push({
             key: k,
             team: s[0],
             kind: s[3],
             open: openMs,
             stop: stopMs,
+            excl: sp.excl,
             a: s[1],
           });
         });
@@ -17312,9 +17397,11 @@
           var o = (W[t] = W[t] || { open: 0, stop: 0, n: 0 });
           o.open += s.open;
           o.stop += s.stop;
+          o.excl = (o.excl || 0) + s.excl;
           o.n++;
           tot[t].open += s.open;
           tot[t].stop += s.stop;
+          tot[t].excl = (tot[t].excl || 0) + s.excl;
           tot[t].n++;
         });
         var ro = (W.roles = W.roles || {});
@@ -17329,7 +17416,15 @@
         frDay(ui.eqTo) +
         " · " +
         sh.length +
-        " poste(s) de 12 h avec données · taux de marche = (ouverture du poste − arrêts) / ouverture du poste, hors 51 cycle et 26 manque billettes";
+        " poste(s) de 12 h avec données · taux de marche = (ouverture du poste − arrêts) / ouverture du poste, hors 51 cycle et 26 manque billettes" +
+        (eqExclLabel()
+          ? " · " +
+            eqExclLabel() +
+            " (temps retiré de l'ouverture et des arrêts)"
+          : "");
+      document.querySelectorAll("#eqExcl [data-eq-excl]").forEach(function (c) {
+        c.checked = !!eqExclSet()[c.dataset.eqExcl];
+      });
       $("eqKpis").innerHTML = ROT_TEAMS.concat(["all"])
         .map(function (t) {
           var o = tot[t],
@@ -17346,7 +17441,9 @@
             o.n +
             " poste(s) · " +
             fmtHM(o.stop) +
-            " d'arrêt</div></div>"
+            " d'arrêt" +
+            (o.excl ? " · " + fmtHM(o.excl) + " exclu" : "") +
+            "</div></div>"
           );
         })
         .join("");
@@ -17469,7 +17566,7 @@
           : "");
       if (oneWeek)
         $("eqDetail").innerHTML = sh.length
-          ? '<table><thead><tr><th>Journée</th><th>Poste</th><th>Équipe</th><th class="num">Ouverture</th><th class="num">Arrêts</th><th class="num">Taux de marche</th></tr></thead><tbody>' +
+          ? '<table><thead><tr><th>Journée</th><th>Poste</th><th>Équipe</th><th class="num">Ouverture</th><th class="num">Arrêts</th><th class="num">Exclu</th><th class="num">Taux de marche</th></tr></thead><tbody>' +
             sh
               .map(function (x) {
                 var d = rotKeyDate(x.key);
@@ -17494,6 +17591,8 @@
                   fmtHM(x.open) +
                   '</td><td class="num">' +
                   fmtHM(x.stop) +
+                  '</td><td class="num">' +
+                  (x.excl ? fmtHM(x.excl) : "—") +
                   '</td><td class="num">' +
                   eqPct(eqTaux(x)) +
                   "</td></tr>"
@@ -17560,6 +17659,15 @@
           "</strong></td></tr></tfoot></table>"
         : '<div class="empty">Aucun poste avec des arrêts ou une production saisie sur cette période.</div>';
     }
+    $("eqExcl").addEventListener("change", function (e) {
+      var k = e.target.dataset && e.target.dataset.eqExcl;
+      if (!k) return;
+      eqExclSet()[k] = e.target.checked;
+      try {
+        localStorage.setItem(LOCAL_KEY + "-eqExcl", JSON.stringify(ui.eqExcl));
+      } catch (e2) {}
+      renderEquipes();
+    });
     $("eqFrom").addEventListener("change", function () {
       ui.eqFrom = this.value || ui.eqFrom;
       if (ui.eqTo < ui.eqFrom) ui.eqTo = ui.eqFrom;
@@ -17589,6 +17697,7 @@
           frDay(ui.eqFrom) +
           " au " +
           frDay(ui.eqTo) +
+          (eqExclLabel() ? " · " + esc(eqExclLabel()) : "") +
           "</div></div>",
         body =
           head +
@@ -17603,7 +17712,13 @@
               esc($("eqDetailTitle").textContent) +
               "</h3>" +
               $("eqDetail").innerHTML) +
-          '</div><div class="foot">Taux de marche = (ouverture du poste − arrêts) / ouverture du poste, hors 51 cycle et 26 manque billettes · Document établi le ' +
+          '</div><div class="foot">Taux de marche = (ouverture du poste − arrêts) / ouverture du poste, hors 51 cycle et 26 manque billettes' +
+          (eqExclLabel()
+            ? ", " +
+              esc(eqExclLabel()) +
+              " (temps retiré de l'ouverture et des arrêts)"
+            : "") +
+          " · Document établi le " +
           new Date().toLocaleDateString("fr-FR") +
           " · Arrêts de production RIVA</div>";
       b.disabled = true;
@@ -17645,6 +17760,7 @@
             "Équipe",
             "Ouverture (h)",
             "Arrêts (h)",
+            "Exclu (h)",
             "Taux de marche (%)",
           ].join("\t"),
         ];
@@ -17657,6 +17773,7 @@
               x.team,
               (x.open / 36e5).toFixed(2).replace(".", ","),
               (x.stop / 36e5).toFixed(2).replace(".", ","),
+              (x.excl / 36e5).toFixed(2).replace(".", ","),
               tx == null ? "" : (tx * 100).toFixed(1).replace(".", ","),
             ].join("\t"),
           );
