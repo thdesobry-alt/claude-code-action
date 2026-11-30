@@ -2905,6 +2905,9 @@
           <button class="btn" id="eqWkNext" aria-label="Semaine suivante">
             ▶
           </button>
+<button class="btn" id="eqMoPrev" aria-label="Mois précédent">◀</button>
+          <label class="f">Mois<input type="month" id="eqMonth" /></label>
+          <button class="btn" id="eqMoNext" aria-label="Mois suivant">▶</button>
           <label class="f">Du<input type="date" id="eqFrom" /></label>
           <label class="f">Au<input type="date" id="eqTo" /></label>
           <button class="btn" id="eqCopy">Copier pour Excel</button>
@@ -2938,6 +2941,11 @@
       >
         <h2 class="cr-h" id="syTitle">Classement des équipes</h2>
         <div class="row">
+          <div class="seg" role="group" aria-label="Période du classement">
+            <button type="button" id="syModeW" aria-pressed="true">Semaine</button>
+            <button type="button" id="syModeM" aria-pressed="false">Mois</button>
+          </div>
+          <span class="row" id="syWkCtl">
           <button class="btn" id="syWkPrev" aria-label="Semaine précédente">
             ◀
           </button>
@@ -2945,6 +2953,12 @@
           <button class="btn" id="syWkNext" aria-label="Semaine suivante">
             ▶
           </button>
+          </span>
+          <span class="row" id="syMoCtl" hidden>
+          <button class="btn" id="syMoPrev" aria-label="Mois précédent">◀</button>
+          <label class="f">Mois<input type="month" id="syMonth" /></label>
+          <button class="btn" id="syMoNext" aria-label="Mois suivant">▶</button>
+          </span>
           <button class="btn primary" id="syPdf">Exporter en PDF</button>
         </div>
       </div>
@@ -17528,6 +17542,10 @@
         eqRange();
         ui.syWeek = eqWeekKey(ui.eqTo);
       }
+      if (ui.syMode === "month") {
+        if (!ui.syMonth) ui.syMonth = ui.syWeek.slice(0, 7);
+        return moRange(ui.syMonth);
+      }
       return { a: ui.syWeek, b: rotAddDays(ui.syWeek, 6) };
     }
     // tonnage d'un poste : programme × base production (comme le diamètre moyen), sinon production du jour au temps de marche
@@ -17664,8 +17682,14 @@
     }
     var synLast = null;
     function renderSynth() {
-      var r = synWeek();
+      var r = synWeek(),
+        isM = ui.syMode === "month";
+      $("syModeW").setAttribute("aria-pressed", !isM);
+      $("syModeM").setAttribute("aria-pressed", isM);
+      $("syWkCtl").hidden = isM;
+      $("syMoCtl").hidden = !isM;
       wkShow("sy", r.a, r.b);
+      moShow("sy", r.a, r.b);
       var S = synCompute(r.a, r.b);
       synLast = { r: r, S: S };
       $("syTitle").textContent =
@@ -17763,7 +17787,7 @@
           " · Arrêts de production RIVA</div>";
       b.disabled = true;
       b.textContent = "Préparation du PDF…";
-      rivaMakePdf(body, "Classement-equipes_" + wkVal(r.a).replace("-W", "_S") + ".pdf", true)
+      rivaMakePdf(body, "Classement-equipes_" + periodFileTag(r.a, r.b) + ".pdf", true)
         .catch(function () {
           toast("Le PDF n'a pas pu être généré (bibliothèque PDF inaccessible sur ce réseau).");
         })
@@ -17772,12 +17796,44 @@
           b.textContent = "Exporter en PDF";
         });
     });
+    $("syModeW").addEventListener("click", function () {
+      ui.syMode = "week";
+      renderSynth();
+    });
+    $("syModeM").addEventListener("click", function () {
+      ui.syMode = "month";
+      renderSynth();
+    });
+    moWire(
+      "sy",
+      function () {
+        return synWeek();
+      },
+      function (a) {
+        ui.syMode = "month";
+        ui.syMonth = a.slice(0, 7);
+        renderSynth();
+      },
+    );
+    moWire(
+      "eq",
+      function () {
+        eqRange();
+        return { a: ui.eqFrom, b: ui.eqTo };
+      },
+      function (a, b) {
+        ui.eqFrom = a;
+        ui.eqTo = b;
+        renderEquipes();
+      },
+    );
     wkWire(
       "sy",
       function () {
         return synWeek();
       },
       function (a) {
+        ui.syMode = "week";
         ui.syWeek = eqWeekKey(a);
         renderSynth();
       },
@@ -17852,7 +17908,49 @@
     }
     function wkLabel(a, b) {
       var v = wkOf(a, b);
-      return v ? "Semaine " + +v.slice(6) + " " + v.slice(0, 4) : "";
+      if (v) return "Semaine " + +v.slice(6) + " " + v.slice(0, 4);
+      var m = moOf(a, b);
+      return m ? "Mois de " + MONTHS[+m.slice(5) - 1] + " " + m.slice(0, 4) : "";
+    }
+    // mois « AAAA-MM » <-> du 1er au dernier jour
+    function moRange(val) {
+      var m = String(val || "").match(/^(\d{4})-(\d{2})$/);
+      if (!m) return null;
+      var last = new Date(+m[1], +m[2], 0, 12).getDate();
+      return { a: m[1] + "-" + m[2] + "-01", b: m[1] + "-" + m[2] + "-" + pad(last) };
+    }
+    function moOf(a, b) {
+      if (!a || !b || a.slice(8) !== "01") return "";
+      var r = moRange(a.slice(0, 7));
+      return r && r.b === b ? a.slice(0, 7) : "";
+    }
+    function periodFileTag(a, b) {
+      return wkOf(a, b) ? wkOf(a, b).replace("-W", "_S") : moOf(a, b) || a + "_" + b;
+    }
+    function moShift(val, n) {
+      var y = +val.slice(0, 4),
+        m = +val.slice(5) - 1 + n,
+        d = new Date(y, m, 1, 12);
+      return d.getFullYear() + "-" + pad(d.getMonth() + 1);
+    }
+    function moWire(px, get, set) {
+      $(px + "Month").addEventListener("change", function () {
+        var r = moRange(this.value);
+        if (r) set(r.a, r.b);
+      });
+      [[px + "MoPrev", -1], [px + "MoNext", 1]].forEach(function (x) {
+        $(x[0]).addEventListener("click", function () {
+          var r = get(),
+            cur = moOf(r.a, r.b),
+            v = cur ? moShift(cur, x[1]) : (r.b || r.a).slice(0, 7),
+            rr = moRange(v);
+          set(rr.a, rr.b);
+        });
+      });
+    }
+    function moShow(px, a, b) {
+      var ae = document.activeElement;
+      if (!(ae && ae.id === px + "Month")) $(px + "Month").value = moOf(a, b);
     }
     // branche un sélecteur de semaine (◀ champ ▶) sur une période (getter / setter)
     function wkWire(px, get, set) {
@@ -17931,6 +18029,7 @@
       if (!(ae && ae.id === "eqFrom")) $("eqFrom").value = ui.eqFrom;
       if (!(ae && ae.id === "eqTo")) $("eqTo").value = ui.eqTo;
       wkShow("eq", ui.eqFrom, ui.eqTo);
+      moShow("eq", ui.eqFrom, ui.eqTo);
       var sh = eqShifts(ui.eqFrom, ui.eqTo),
         weeks = {},
         tot = {};
@@ -18344,11 +18443,7 @@
       b.textContent = "Préparation du PDF…";
       rivaMakePdf(
         body,
-        "Resultat-equipes_" +
-          (wkOf(ui.eqFrom, ui.eqTo)
-            ? wkOf(ui.eqFrom, ui.eqTo).replace("-W", "_S")
-            : ui.eqFrom + "_" + ui.eqTo) +
-          ".pdf",
+        "Resultat-equipes_" + periodFileTag(ui.eqFrom, ui.eqTo) + ".pdf",
       )
         .catch(function () {
           toast(
