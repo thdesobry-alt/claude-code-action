@@ -17240,22 +17240,84 @@
       });
       return r;
     }
-    // tonnage et diamètre des fardeaux d'une journée par équipe : poste ALPA 1 = jour 8h-20h, 2 = nuit 20h-8h
+    // diamètre moyen d'une journée par équipe, avec le programme de laminage :
+    // pour chaque poste, temps de marche dans chaque diamètre (période du programme − arrêts) ;
+    // tonnage du diamètre = production du jour dans ce diamètre (base production), réparti entre les postes
+    // au prorata de ce temps ; sans détail par diamètre, production du jour répartie au temps ;
+    // sans production, moyenne pondérée par le temps de marche. Résultat {t: poids, td: poids × Ø, kg: tonnage}
     function eqShiftDiamDay(key) {
-      var T = rotTeams(key),
-        F = fard[key];
-      if (!T || !F || F.deleted || !F.groups) return null;
-      var r = {};
-      Object.keys(F.groups).forEach(function (gk) {
-        var g = F.groups[gk],
-          tm = g.p === "1" ? T.day : g.p === "2" ? T.night : null,
-          dm = parseFloat(String(g.d).replace(",", "."));
-        if (!tm || !(dm > 0) || !(g.s > 0)) return;
-        r[tm] = r[tm] || { t: 0, td: 0 };
-        r[tm].t += g.s;
-        r[tm].td += g.s * dm;
+      var T = rotTeams(key);
+      if (!T || !programList.length) return null;
+      var d = rotKeyDate(key),
+        a = new Date(
+          d.getFullYear(),
+          d.getMonth(),
+          d.getDate(),
+          DAY_START_HOUR,
+        ).getTime(),
+        mid = new Date(
+          d.getFullYear(),
+          d.getMonth(),
+          d.getDate(),
+          DAY_START_HOUR + 12,
+        ).getTime(),
+        b = new Date(
+          d.getFullYear(),
+          d.getMonth(),
+          d.getDate() + 1,
+          DAY_START_HOUR,
+        ).getTime(),
+        shifts = [
+          [T.day, a, mid],
+          [T.night, mid, b],
+        ],
+        run = {}, // run[équipe][Ø] = ms de marche
+        tot = {}, // tot[Ø] = ms de marche sur la journée
+        all = 0;
+      shifts.forEach(function (sh) {
+        programList.forEach(function (pg) {
+          var x0 = Math.max(sh[1], pg.start),
+            x1 = Math.min(sh[2], pg.end),
+            dm = parseFloat(String(pg.diam).replace(",", "."));
+          if (x1 <= x0 || !(dm > 0)) return;
+          var r = Math.max(0, x1 - x0 - stopTimeIn(x0, x1));
+          if (!r) return;
+          run[sh[0]] = run[sh[0]] || {};
+          run[sh[0]][dm] = (run[sh[0]][dm] || 0) + r;
+          tot[dm] = (tot[dm] || 0) + r;
+          all += r;
+        });
       });
-      return Object.keys(r).length ? r : null;
+      if (!all) return null;
+      var v = prodGet(key),
+        byD = null;
+      (v.lignes || []).forEach(function (l) {
+        var dm = parseFloat(String(l.diam).replace(",", ".")),
+          tn = +l.tonnes;
+        if (dm > 0 && tn > 0) {
+          byD = byD || {};
+          byD[dm] = (byD[dm] || 0) + tn;
+        }
+      });
+      var res = {};
+      Object.keys(run).forEach(function (tm) {
+        var o = (res[tm] = { t: 0, td: 0, kg: 0 });
+        Object.keys(run[tm]).forEach(function (dk) {
+          var dm = +dk,
+            share = run[tm][dk] / tot[dk],
+            kg = byD
+              ? (byD[dm] || 0) * 1000 * share
+              : v.tonnes > 0
+                ? v.tonnes * 1000 * (run[tm][dk] / all)
+                : 0,
+            w = byD || v.tonnes > 0 ? kg : run[tm][dk] / 36e5; // sans production : poids = heures de marche
+          o.t += w;
+          o.td += w * dm;
+          o.kg += kg;
+        });
+        if (!o.t) delete res[tm];
+      });
+      return Object.keys(res).length ? res : null;
     }
     function eqShiftDiam(x) {
       var r = eqShiftDiamDay(x.key);
@@ -17442,7 +17504,7 @@
         ro[s.team][s.kind] = 1;
       });
       var wks = Object.keys(weeks).sort();
-      // diamètre moyen par équipe : moyenne des diamètres pondérée par le tonnage des fardeaux (liste ALPA)
+      // diamètre moyen par équipe : programme de laminage, pondéré par le tonnage réalisé dans chaque diamètre
       var dia = {},
         diaTot = {};
       for (var dk = ui.eqFrom; dk <= ui.eqTo; dk = rotAddDays(dk, 1)) {
@@ -17452,12 +17514,14 @@
         Object.keys(sd).forEach(function (t) {
           var W2 = (dia[wk2] = dia[wk2] || {});
           [t, "all"].forEach(function (tt) {
-            W2[tt] = W2[tt] || { t: 0, td: 0 };
+            W2[tt] = W2[tt] || { t: 0, td: 0, kg: 0 };
             W2[tt].t += sd[t].t;
             W2[tt].td += sd[t].td;
-            diaTot[tt] = diaTot[tt] || { t: 0, td: 0 };
+            W2[tt].kg += sd[t].kg;
+            diaTot[tt] = diaTot[tt] || { t: 0, td: 0, kg: 0 };
             diaTot[tt].t += sd[t].t;
             diaTot[tt].td += sd[t].td;
+            diaTot[tt].kg += sd[t].kg;
           });
         });
       }
@@ -17499,10 +17563,14 @@
             (diaTot[t] && diaTot[t].t
               ? '<div class="eq-diam">Ø moyen ' +
                 eqDiamVal(diaTot[t]) +
-                " mm · " +
-                fmtNum(diaTot[t].t / 1000, 0) +
-                " t</div>"
-              : '<div class="eq-diam muted">Ø moyen : pas de liste fardeaux</div>') +
+                " mm" +
+                (diaTot[t].kg
+                  ? " · " + fmtNum(diaTot[t].kg / 1000, 0) + " t"
+                  : "") +
+                "</div>"
+              : o.n
+                ? '<div class="eq-diam muted">Ø moyen : programme de laminage non saisi</div>'
+                : "") +
             "</div></div>"
           );
         })
@@ -17656,8 +17724,8 @@
                   '</td><td class="num">' +
                   eqPct(eqTaux(x)) +
                   '</td><td class="num">' +
-                  (eqShiftDiam(x)
-                    ? fmtNum(eqShiftDiam(x).t / 1000, 1) + " t"
+                  (eqShiftDiam(x) && eqShiftDiam(x).kg
+                    ? fmtNum(eqShiftDiam(x).kg / 1000, 1) + " t"
                     : "—") +
                   '</td><td class="num">' +
                   (eqShiftDiam(x) ? eqDiamVal(eqShiftDiam(x)) + " mm" : "—") +
@@ -17709,8 +17777,10 @@
                       : "") +
                     (dia[w] && dia[w][t] && dia[w][t].t
                       ? '<div class="eq-diam" title="' +
-                        fmtNum(dia[w][t].t / 1000, 0) +
-                        ' t de fardeaux">Ø ' +
+                        (dia[w][t].kg
+                          ? fmtNum(dia[w][t].kg / 1000, 0) + " t"
+                          : "") +
+                        '">Ø ' +
                         eqDiamVal(dia[w][t]) +
                         "</div>"
                       : "") +
@@ -17871,8 +17941,8 @@
               (x.stop / 36e5).toFixed(2).replace(".", ","),
               (x.excl / 36e5).toFixed(2).replace(".", ","),
               tx == null ? "" : (tx * 100).toFixed(1).replace(".", ","),
-              eqShiftDiam(x)
-                ? (eqShiftDiam(x).t / 1000).toFixed(1).replace(".", ",")
+              eqShiftDiam(x) && eqShiftDiam(x).kg
+                ? (eqShiftDiam(x).kg / 1000).toFixed(1).replace(".", ",")
                 : "",
               eqShiftDiam(x)
                 ? (eqShiftDiam(x).td / eqShiftDiam(x).t)
@@ -17907,7 +17977,7 @@
               t,
               o.n,
               tx == null ? "" : (tx * 100).toFixed(1).replace(".", ","),
-              dd && dd.t ? (dd.t / 1000).toFixed(1).replace(".", ",") : "",
+              dd && dd.kg ? (dd.kg / 1000).toFixed(1).replace(".", ",") : "",
               dd && dd.t ? (dd.td / dd.t).toFixed(1).replace(".", ",") : "",
             ].join("\t"),
           );
