@@ -10035,7 +10035,7 @@
           .join("") +
         "</ul></div></div>";
       var listHTML =
-        "<div><h3>Fardeaux de la sélection (" +
+        '<div class="nc-list-block"><h3>Fardeaux de la sélection (' +
         n +
         ')</h3><div class="scroll"><table class="ed-table"><thead><tr><th>Date</th><th>Heure</th><th>N° de fardeau</th><th class="num">Tonnage (t)</th><th>Défaut</th><th>Équipe</th><th>Description</th><th>Fiche NC</th></tr></thead><tbody>' +
         f
@@ -10504,13 +10504,16 @@
         frDay(r.b) +
         (filt ? " · " + esc(filt) : "") +
         "</div></div>";
+      // rapport PDF sans la liste des fardeaux
+      var tmp = document.createElement("div");
+      tmp.innerHTML = $("ncStats").innerHTML;
+      tmp.querySelectorAll(".nc-list-block").forEach(function (el) {
+        el.remove();
+      });
       var body =
         head +
         '<div class="nc-pdf">' +
-        $("ncStats").innerHTML.replace(
-          /<a [^>]*data-att-open[^>]*>.*?<\/a>/g,
-          "",
-        ) +
+        tmp.innerHTML +
         "</div>" +
         '<div class="foot">Document établi le ' +
         new Date().toLocaleDateString("fr-FR") +
