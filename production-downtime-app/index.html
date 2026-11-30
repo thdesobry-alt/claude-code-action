@@ -10078,7 +10078,7 @@
         (byW ? "Tonnes non conformes par défaut" : "Fardeaux par défaut") +
         "</text></svg>";
       var parHTML =
-        '<div class="nc-chart"><h3>Répartition par code défaut (Pareto' +
+        '<div class="nc-chart nc-pareto"><h3>Répartition par code défaut (Pareto' +
         (byW ? " en tonnes" : "") +
         ")</h3>" +
         par +
@@ -10667,8 +10667,14 @@
       // rapport PDF sans la liste des fardeaux
       var tmp = document.createElement("div");
       tmp.innerHTML = $("ncStats").innerHTML;
-      tmp.querySelectorAll(".nc-list-block").forEach(function (el) {
+      // rapport PDF sans la liste des fardeaux ni le Pareto (peu lisible à l'impression)
+      tmp.querySelectorAll(".nc-list-block, .nc-pareto").forEach(function (el) {
         el.remove();
+      });
+      tmp.querySelectorAll(".nc-grid").forEach(function (g) {
+        g.style.gridTemplateColumns = "1fr";
+        g.style.maxWidth = "120mm";
+        g.style.margin = "12px auto 0";
       });
       var body =
         head +
