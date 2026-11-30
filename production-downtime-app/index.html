@@ -17660,6 +17660,15 @@
         (eqExclLabel() ? ", " + esc(eqExclLabel()) : "") +
         ". Médailles : 1 or, 2 argent, 3 bronze, 4 cuivre.</p>";
     }
+    // tableau du classement pour les PDF : sans la note explicative grise
+    function synPdfHtml() {
+      var tmp = document.createElement("div");
+      tmp.innerHTML = $("sySynth").innerHTML;
+      tmp.querySelectorAll(".hint").forEach(function (el) {
+        el.remove();
+      });
+      return tmp.innerHTML;
+    }
     $("syPdf").addEventListener("click", function () {
       if (!synLast || !synLast.S.sh.length) {
         toast("Aucun poste avec données sur cette semaine.");
@@ -17676,7 +17685,7 @@
           frDay(r.b) +
           (eqExclLabel() ? " · " + esc(eqExclLabel()) : "") +
           '</div></div><div class="nc-pdf sy-pdf">' +
-          $("sySynth").innerHTML +
+          synPdfHtml() +
           '</div><div class="foot">Document établi le ' +
           new Date().toLocaleDateString("fr-FR") +
           " · Arrêts de production RIVA</div>";
@@ -18240,7 +18249,7 @@
           "</div><h3>" +
           esc($("syTitle").textContent) +
           "</h3>" +
-          $("sySynth").innerHTML +
+          synPdfHtml() +
           "<h3>Taux de marche par équipe et par semaine</h3>" +
           $("eqChart").innerHTML +
           $("eqTable").innerHTML +
