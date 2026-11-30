@@ -1590,7 +1590,27 @@
     border-color: var(--line);
   }
   .sy-pdf .sy-table {
-    font-size: 12px;
+    font-size: 15px;
+  }
+  .sy-pdf .sy-table td {
+    padding: 11px 10px;
+  }
+  .sy-pdf .sy-dn,
+  .sy-pdf .sy-tname {
+    font-size: 13px;
+  }
+  .sy-pdf .sy-ttaux {
+    font-size: 20px;
+  }
+  .sy-pdf .medal-big {
+    width: 70px;
+    height: 70px;
+    font-size: 32px;
+  }
+  .sy-pdf .medal {
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
   }
   .sy-table td.sy-best {
     background: var(--surface-2);
@@ -8651,10 +8671,12 @@
     }
     // branche les commandes de l'éditeur sur un document (page séparée ou fenêtre intégrée)
     // le PDF est toujours produit dans la page principale (fiable, et téléchargement via l'application)
-    function rivaMakePdf(html, name) {
+    function rivaMakePdf(html, name, landscape) {
       var host = document.createElement("div");
       host.style.cssText =
-        "position:absolute;left:0;top:0;z-index:-1;width:194mm;background:#fff";
+        "position:absolute;left:0;top:0;z-index:-1;width:" +
+        (landscape ? "281mm" : "194mm") +
+        ";background:#fff";
       host.innerHTML =
         "<style>" +
         RIVA_CSS.split("\n")
@@ -8662,7 +8684,9 @@
             return !/^(body|\*)\{/.test(l) && !/^@media print/.test(l);
           })
           .join("\n") +
-        '</style><div class="riva-doc pdf">' +
+        '</style><div class="riva-doc pdf"' +
+        (landscape ? ' style="width:281mm"' : "") +
+        ">" +
         html +
         "</div>";
       document.body.appendChild(host);
@@ -8706,7 +8730,11 @@
                 useCORS: true,
                 backgroundColor: "#ffffff",
               },
-              jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+              jsPDF: {
+                unit: "mm",
+                format: "a4",
+                orientation: landscape ? "landscape" : "portrait",
+              },
               pagebreak: {
                 mode: ["css", "legacy"],
                 avoid: [".blk", "tr", ".nc-chart"],
@@ -17729,7 +17757,7 @@
           " · Arrêts de production RIVA</div>";
       b.disabled = true;
       b.textContent = "Préparation du PDF…";
-      rivaMakePdf(body, "Classement-equipes_" + wkVal(r.a).replace("-W", "_S") + ".pdf")
+      rivaMakePdf(body, "Classement-equipes_" + wkVal(r.a).replace("-W", "_S") + ".pdf", true)
         .catch(function () {
           toast("Le PDF n'a pas pu être généré (bibliothèque PDF inaccessible sur ce réseau).");
         })
