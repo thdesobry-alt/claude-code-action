@@ -1576,6 +1576,14 @@
   .fd-mini.out {
     background: var(--danger);
   }
+  .file-err {
+    flex-basis: 100%;
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--danger);
+    background: var(--danger-soft);
+    font-size: 13px;
+  }
   .nc-form {
     display: grid;
     grid-template-columns: 140px 100px 140px 100px 110px 110px 1fr auto;
@@ -3865,7 +3873,9 @@
       fileTimer = null,
       fileSavedAt = null,
       fileStoredName = null,
-      filePollTimer = null;
+      filePollTimer = null,
+      fileErr = null, // dernier échec d'enregistrement {kind, detail, at}
+      fileTries = 0;
     var fsSupported = typeof window.showOpenFilePicker === "function";
     function isObj(v) {
       return v && typeof v === "object" && !Array.isArray(v);
@@ -4211,6 +4221,38 @@
       clearTimeout(fileTimer);
       fileTimer = setTimeout(flushFile, 400);
     }
+    // cause d'un échec d'écriture -> type et message compréhensible
+    function fileErrInfo(e) {
+      var n = (e && e.name) || "",
+        m = (e && e.message) || String(e || "");
+      if (e && e.ro) return { kind: "ro", detail: "" };
+      if (e && e.message === "format") return { kind: "format", detail: "" };
+      if (n === "NotAllowedError" || n === "SecurityError")
+        return { kind: "perm", detail: n + (m ? " : " + m : "") };
+      if (n === "SyntaxError")
+        return {
+          kind: "busy",
+          detail: "fichier en cours d'écriture par un autre poste",
+        };
+      if (n === "NotFoundError")
+        return { kind: "missing", detail: n + (m ? " : " + m : "") };
+      if (n === "QuotaExceededError")
+        return { kind: "space", detail: n + (m ? " : " + m : "") };
+      return { kind: "io", detail: (n ? n + " : " : "") + m };
+    }
+    function fileErrText(fe) {
+      return fe.kind === "perm"
+        ? "le navigateur n'a plus l'autorisation d'écrire dans le fichier. Cliquez sur « Autoriser l'enregistrement »."
+        : fe.kind === "missing"
+          ? "le fichier est introuvable (déplacé, renommé ou dossier réseau déconnecté)."
+          : fe.kind === "space"
+            ? "plus de place sur le disque du dossier partagé."
+            : fe.kind === "busy"
+              ? "le fichier était en cours d'écriture par un autre poste."
+              : "Windows a refusé l'écriture. Vérifiez que vous pouvez créer et modifier des fichiers dans le dossier partagé (le navigateur écrit d'abord un fichier temporaire « " +
+                (fileHandle ? fileHandle.name : BASE_FILE_NAME) +
+                ".crswap » à côté de la base ; s'il en reste un ancien dans le dossier, supprimez-le) et que la base n'est pas ouverte dans un autre logiciel.";
+    }
     async function flushFile() {
       if (!fileHandle) return;
       if (fileSaving) {
@@ -4235,25 +4277,69 @@
           filePending = false;
         }
         fileSavedAt = Date.now();
+        if (fileErr) toast("Base commune : enregistrement rétabli.");
+        fileErr = null;
+        fileTries = 0;
         refresh();
       } catch (e) {
-        filePending = false;
-        toast(
-          e && e.ro
-            ? "Le fichier de la base est en lecture seule : modification non enregistrée."
-            : e && e.message === "format"
-              ? "Le fichier choisi n'est pas une base d'arrêts."
-              : "Enregistrement dans le fichier impossible. Vérifiez l'accès au dossier partagé.",
-        );
-        if (fileBase) {
-          applyState(clone(fileBase));
-          refresh();
+        var fe = fileErrInfo(e);
+        try {
+          console.error("Enregistrement de la base commune", e);
+        } catch (e2) {}
+        if (fe.kind === "ro" || fe.kind === "format") {
+          filePending = false;
+          toast(
+            fe.kind === "ro"
+              ? "Le fichier de la base est en lecture seule : modification non enregistrée."
+              : "Le fichier choisi n'est pas une base d'arrêts.",
+          );
+          if (fileBase) {
+            applyState(clone(fileBase));
+            refresh();
+          }
+        } else {
+          // la modification reste dans ce navigateur et sera réenregistrée : nouvel essai automatique
+          fileTries++;
+          fileErr = { kind: fe.kind, detail: fe.detail, at: Date.now() };
+          filePending = true;
+          if (fe.kind !== "perm" && fileTries <= 3) {
+            clearTimeout(fileTimer);
+            fileTimer = setTimeout(flushFile, 1500 * fileTries);
+          }
+          if (fileTries === 1 || fileTries === 4 || fe.kind === "perm")
+            toast(
+              "Enregistrement dans le fichier impossible : " +
+                fileErrText(fe) +
+                (fe.kind === "perm"
+                  ? ""
+                  : " Nouvel essai automatique ; vos modifications sont gardées sur ce poste."),
+            );
         }
       }
       fileSaving = false;
       renderFileBar();
     }
+    // autorisation d'écriture redemandée (clic de l'utilisateur), puis nouvel enregistrement
+    async function fileAllowWrite() {
+      if (!fileHandle) return;
+      try {
+        var q = await fileHandle.requestPermission({ mode: "readwrite" });
+        fileWritable = q === "granted";
+      } catch (e) {}
+      if (!fileWritable) {
+        toast("Autorisation d'écriture refusée par le navigateur.");
+        renderFileBar();
+        return;
+      }
+      fileTries = 0;
+      flushFile();
+    }
     async function pollFile() {
+      // enregistrement en échec : nouvel essai à chaque relecture (toutes les 10 s), sauf autorisation à redonner
+      if (fileHandle && fileErr && !fileSaving && fileErr.kind !== "perm") {
+        flushFile();
+        return;
+      }
       if (!fileHandle || fileSaving || filePending) return;
       try {
         var f = await fileHandle.getFile();
@@ -4415,13 +4501,30 @@
           "</strong>" +
           (fileWritable ? "" : ' <span class="pill a">lecture seule</span>') +
           '<span class="muted">' +
-          (fileSaving || filePending
-            ? "Enregistrement…"
-            : fileSavedAt
-              ? "Enregistré à " + fmtDate(fileSavedAt).slice(11, 16)
-              : "Ouverte") +
+          (fileErr
+            ? ""
+            : fileSaving || filePending
+              ? "Enregistrement…"
+              : fileSavedAt
+                ? "Enregistré à " + fmtDate(fileSavedAt).slice(11, 16)
+                : "Ouverte") +
           " · mise à jour automatique toutes les 10 s</span>" +
-          '<button class="btn sm" data-file-open>Changer de fichier</button>';
+          '<button class="btn sm" data-file-open>Changer de fichier</button>' +
+          (fileErr
+            ? '<div class="file-err"><span class="pill late">Non enregistré</span> Dernier essai à ' +
+              fmtDate(fileErr.at).slice(11, 19) +
+              " : " +
+              esc(fileErrText(fileErr)) +
+              " Vos modifications sont gardées sur ce poste et seront enregistrées dès que possible." +
+              (fileErr.detail
+                ? ' <span class="muted">(' + esc(fileErr.detail) + ")</span>"
+                : "") +
+              ' <button class="btn sm primary" data-file-' +
+              (fileErr.kind === "perm"
+                ? "allow>Autoriser l'enregistrement"
+                : "retry>Réessayer maintenant") +
+              "</button></div>"
+            : "");
         return;
       }
       bar.innerHTML = fileStoredName
@@ -17465,6 +17568,11 @@
       else if (b.hasAttribute("data-file-create")) createFile();
       else if (b.hasAttribute("data-file-reconnect") && storedHandle)
         connectFile(storedHandle, true);
+      else if (b.hasAttribute("data-file-allow")) fileAllowWrite();
+      else if (b.hasAttribute("data-file-retry")) {
+        fileTries = 0;
+        flushFile();
+      }
     });
     $("btnLogin").addEventListener("click", function () {
       $("loginPanel").hidden = false;
