@@ -1709,6 +1709,70 @@
     font-weight: 600;
     border-bottom: 2px solid var(--line);
   }
+  .pc10-table {
+    font-family: var(--font-data);
+    font-size: 12px;
+    width: auto;
+    min-width: 100%;
+  }
+  .pc10-table th {
+    font-family: var(--font-data);
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 11px;
+    text-align: right;
+    vertical-align: bottom;
+    white-space: nowrap;
+    padding: 6px 6px;
+  }
+  .pc10-table .pc-code {
+    color: var(--muted);
+  }
+  .pc10-table tr.pc-unit th {
+    color: var(--muted);
+    font-weight: 400;
+    padding-top: 0;
+  }
+  .pc10-table td {
+    text-align: right;
+    padding: 6px 6px;
+    white-space: nowrap;
+    vertical-align: top;
+  }
+  .pc10-table td.pc-d {
+    font-weight: 700;
+  }
+  .pc10-table td.pc-open {
+    font-weight: 600;
+  }
+  .pc10-table .pc-c div:nth-child(2) {
+    color: var(--muted);
+  }
+  .pc10-table tr.pc-tot td {
+    border-top: 2px solid var(--fg);
+    font-weight: 700;
+  }
+  .pc-map {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .pc-map label .muted {
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .pc-pdf .pc10-table {
+    font-size: 10.5px;
+    width: 100%;
+  }
+  .pc-pdf .pc10-table th {
+    font-size: 9.5px;
+    padding: 4px 3px;
+  }
+  .pc-pdf .pc10-table td {
+    padding: 4px 3px;
+  }
   svg.sd-svg {
     max-width: 1000px;
   }
@@ -2045,6 +2109,7 @@
     <button role="tab" data-tab="fpoids" aria-selected="false">
       Poids des fardeaux
     </button>
+    <button role="tab" data-tab="pc10" aria-selected="false">PC10</button>
     <button role="tab" data-tab="etiquette" aria-selected="false">
       Étiquette
     </button>
@@ -3121,6 +3186,78 @@
     </div>
   </section>
 
+  <section data-panel="pc10" class="stack" hidden>
+    <div class="panel stack">
+      <div
+        class="row"
+        style="justify-content: space-between; align-items: flex-end"
+      >
+        <div>
+          <h2 id="pcTitle">PC10</h2>
+          <p class="hint">
+            Par diamètre (programme de laminage) : temps exercé, puis pour
+            chaque type d'arrêt le temps (hh mn), le % du temps exercé et le
+            nombre d'arrêts. Journée de production de 8h à 8h.
+          </p>
+        </div>
+        <div class="row">
+          <div class="seg" role="group" aria-label="Période du PC10">
+            <button type="button" data-pc-mode="day" aria-pressed="false">
+              Jour
+            </button>
+            <button type="button" data-pc-mode="week" aria-pressed="false">
+              Semaine
+            </button>
+            <button type="button" data-pc-mode="month" aria-pressed="true">
+              Mois
+            </button>
+            <button type="button" data-pc-mode="year" aria-pressed="false">
+              Année
+            </button>
+          </div>
+          <button class="btn" id="pcPrev" aria-label="Période précédente">
+            ◀
+          </button>
+          <label class="f" id="pcLabDay"
+            >Jour<input type="date" id="pcDay"
+          /></label>
+          <label class="f" id="pcLabWeek"
+            >Semaine<input type="week" id="pcWeek"
+          /></label>
+          <label class="f" id="pcLabMonth"
+            >Mois<input type="month" id="pcMonth"
+          /></label>
+          <label class="f" id="pcLabYear"
+            >Année<input
+              type="number"
+              id="pcYear"
+              min="2020"
+              max="2100"
+              style="width: 90px"
+          /></label>
+          <button class="btn" id="pcNext" aria-label="Période suivante">
+            ▶
+          </button>
+          <button class="btn" id="pcCopy">Copier pour Excel</button>
+          <button class="btn primary" id="pcPdf">Exporter en PDF</button>
+        </div>
+      </div>
+      <div class="scroll" id="pcTable"></div>
+      <details id="pcMapBox">
+        <summary class="muted">
+          Correspondance des colonnes du PC10 avec les codes FER de la saisie
+          des arrêts
+        </summary>
+        <p class="hint">
+          Pour chaque colonne, les codes FER séparés par des virgules. Les
+          arrêts dont le code n'est dans aucune colonne sont comptés dans «
+          Autres ».
+        </p>
+        <div id="pcMap"></div>
+      </details>
+    </div>
+  </section>
+
   <section data-panel="kpi" class="stack" hidden>
     <div class="panel stack">
       <div>
@@ -3865,7 +4002,16 @@
       },
       daguenet: {
         label: "Saisie · Programme · Production · Fardeaux · Chauffe",
-        open: ["saisie", "prog", "prod", "nc", "fsaisie", "csaisie", "soudeuse", "etiquette"],
+        open: [
+          "saisie",
+          "prog",
+          "prod",
+          "nc",
+          "fsaisie",
+          "csaisie",
+          "soudeuse",
+          "etiquette",
+        ],
         highlight: ["saisie", "fsaisie", "csaisie", "soudeuse", "etiquette"],
         msg: "Saisie des arrêts, Programme de laminage, Production, Saisie des fardeaux et Saisie chauffe billettes",
       },
@@ -6513,11 +6659,14 @@
         !canEquipes();
       document.querySelector('nav.tabs [data-tab="equipes"]').hidden =
         !canEquipes();
+      document.querySelector('nav.tabs [data-tab="pc10"]').hidden = !isAdmin();
       // Soudeuse et Étiquette : Admin et Daguenet
-      document.querySelector('nav.tabs [data-tab="soudeuse"]').hidden =
-        !(isAdmin() || hasExtra("soudeuse"));
-      document.querySelector('nav.tabs [data-tab="etiquette"]').hidden =
-        !(isAdmin() || hasExtra("etiquette"));
+      document.querySelector('nav.tabs [data-tab="soudeuse"]').hidden = !(
+        isAdmin() || hasExtra("soudeuse")
+      );
+      document.querySelector('nav.tabs [data-tab="etiquette"]').hidden = !(
+        isAdmin() || hasExtra("etiquette")
+      );
       $("btnLogin").hidden = mode === "pending" || unlocked === "admin";
       $("btnLogin").textContent =
         unlocked === "user" ? "Passer en Admin" : "Se connecter";
@@ -11307,7 +11456,9 @@
           return et && et.pct != null
             ? kpiTile("etiq", "% étiquette", et.pct * 100, pct(et.pct))
             : '<div class="kpi"><div class="l">% étiquette</div><div class="v">—</div>' +
-                (et ? '<div class="kt">liste fardeaux non importée</div>' : "") +
+                (et
+                  ? '<div class="kt">liste fardeaux non importée</div>'
+                  : "") +
                 "</div>";
         })() +
         "</div>" +
@@ -14628,6 +14779,7 @@
           (ui.tab === "csaisie" && !canChauffe()) ||
           ((ui.tab === "rotation" || ui.tab === "equipes") && !canEquipes()) ||
           (ui.tab === "soudeuse" && !hasExtra("soudeuse")) ||
+          ui.tab === "pc10" ||
           (ui.tab === "etiquette" && !hasExtra("etiquette")) ||
           ui.tab === "kpi" ||
           ui.tab === "couts" ||
@@ -14670,6 +14822,7 @@
         tab === "equipes" ||
         tab === "soudeuse" ||
         tab === "etiquette" ||
+        tab === "pc10" ||
         tab === "cr" ||
         tab === "home" ||
         tab === "nc" ||
@@ -14690,6 +14843,7 @@
       if (tab === "rotation") renderRotation();
       if (tab === "soudeuse") renderSoudeuse();
       if (tab === "etiquette") renderEtiquette();
+      if (tab === "pc10") renderPC10();
       if (tab === "equipes") renderEquipes();
       if (tab === "kpi") renderKpiCfg();
       if (tab === "nc") renderNC();
@@ -19425,11 +19579,36 @@
           .reverse()
           .map(function (d) {
             return (
-              "<tr><td>" + frDay(d.day) + '</td><td class="num">' + d.cr + '</td><td class="num">' + d.cc + '</td><td class="num">' + d.inc +
-              '</td><td class="num">' + d.ecart + '</td><td class="num">' + d.exMin + '</td><td class="num">' + d.exDbl + '</td><td class="num">' + d.tent +
-              '</td><td class="num">' + (d.cr ? pct(d.cc / d.cr) : "—") + '</td><td class="num">' + (d.n == null ? '<span class="muted" title="Liste fardeaux non importée">—</span>' : d.n) +
-              '</td><td class="num"><strong>' + (d.pct == null ? "—" : kpiSpan("etiq", d.pct * 100, pct(d.pct))) + "</strong></td>" +
-              (ed ? '<td><button class="linkbtn" data-et-del="' + d.day + '">Supprimer</button></td>' : "") +
+              "<tr><td>" +
+              frDay(d.day) +
+              '</td><td class="num">' +
+              d.cr +
+              '</td><td class="num">' +
+              d.cc +
+              '</td><td class="num">' +
+              d.inc +
+              '</td><td class="num">' +
+              d.ecart +
+              '</td><td class="num">' +
+              d.exMin +
+              '</td><td class="num">' +
+              d.exDbl +
+              '</td><td class="num">' +
+              d.tent +
+              '</td><td class="num">' +
+              (d.cr ? pct(d.cc / d.cr) : "—") +
+              '</td><td class="num">' +
+              (d.n == null
+                ? '<span class="muted" title="Liste fardeaux non importée">—</span>'
+                : d.n) +
+              '</td><td class="num"><strong>' +
+              (d.pct == null ? "—" : kpiSpan("etiq", d.pct * 100, pct(d.pct))) +
+              "</strong></td>" +
+              (ed
+                ? '<td><button class="linkbtn" data-et-del="' +
+                  d.day +
+                  '">Supprimer</button></td>'
+                : "") +
               "</tr>"
             );
           })
@@ -19480,10 +19659,21 @@
       var b = e.target.closest("[data-et-del]");
       if (!b || !canEtiq()) return;
       var day = b.dataset.etDel;
-      if (!confirm("Supprimer les statistiques robot de la journée du " + frDay(day) + " ?")) return;
+      if (
+        !confirm(
+          "Supprimer les statistiques robot de la journée du " +
+            frDay(day) +
+            " ?",
+        )
+      )
+        return;
       Object.keys(etiq).forEach(function (k) {
         if (etiq[k] && !etiq[k].deleted && etiq[k].day === day)
-          writeConfigItem("etiq", etiq, k, { deleted: true, at: Date.now(), by: myId });
+          writeConfigItem("etiq", etiq, k, {
+            deleted: true,
+            at: Date.now(),
+            by: myId,
+          });
       });
     });
     $("etMonth").addEventListener("change", function () {
@@ -19537,6 +19727,438 @@
       }
     });
 
+    // ---------- PC10 : compte rendu laminoir par diamètre et par type d'arrêt ----------
+    // colonnes du PC10 (code PC10, libellé sur 2 lignes, codes FER par défaut)
+    var PC10_COLS = [
+      ["cnl", "51", "Change|Cannelu.", "1,21"],
+      ["cage", "52", "Change|Cage", "9,29"],
+      ["equip", "53", "Change|Equipem.", "2,22"],
+      ["diam", "74", "Change|Diametre", "3"],
+      ["pbb", "64", "Arret|PBB", ""],
+      ["divers", "11", "Motifs|Divers", "8,28"],
+      ["elec", "07", "Panne|Electriq", "5,25"],
+      ["meca", "06", "Panne|Mecaniq.", "4,24"],
+      ["etrain", "56", "Echec|Train", "10,30"],
+      ["eplaque", "59", "Echec|Plaque", "12,32"],
+      ["atrain", "57", "Attente|Train", ""],
+      ["evac", "60", "Evacuat.|Plaque", ""],
+      ["four", "68", "Attente|Four", "7,27"],
+    ];
+    function pcMap() {
+      var m = kpi.pc10Map || {},
+        out = {};
+      PC10_COLS.forEach(function (c) {
+        var v = m[c[0]] != null ? m[c[0]] : c[3];
+        String(v)
+          .split(/[,;\s]+/)
+          .map(normCode)
+          .filter(Boolean)
+          .forEach(function (code) {
+            out[code] = c[0];
+          });
+      });
+      return out;
+    }
+    function pcHM(ms) {
+      var m = Math.round(ms / 60000);
+      return Math.floor(m / 60) + " " + pad(m % 60);
+    }
+    function pcPct(p) {
+      return (p * 100).toFixed(2).replace(".", ",") + "%";
+    }
+    function pcRange() {
+      var mode = ui.pcMode || "month",
+        today = rotKey(prodDay(Date.now()));
+      if (mode === "day") {
+        var d = ui.pcDay || rotAddDays(today, -1);
+        return { mode: mode, a: d, b: d };
+      }
+      if (mode === "week") {
+        var w = ui.pcWeek || eqWeekKey(rotAddDays(today, -7));
+        return { mode: mode, a: w, b: rotAddDays(w, 6) };
+      }
+      if (mode === "year") {
+        var y = ui.pcYear || +today.slice(0, 4);
+        return { mode: mode, a: y + "-01-01", b: y + "-12-31" };
+      }
+      var mo = ui.pcMonth || moShift(today.slice(0, 7), -1),
+        r = moRange(mo);
+      return { mode: "month", a: r.a, b: r.b };
+    }
+    function pcLabel(r) {
+      if (r.mode === "day") return "Journée du " + frDay(r.a);
+      if (r.mode === "week") return wkLabel(r.a, r.b);
+      if (r.mode === "year") return "Année " + r.a.slice(0, 4);
+      return wkLabel(r.a, r.b);
+    }
+    function pcDiamKey(v) {
+      var n = parseFloat(String(v || "").replace(",", "."));
+      return n > 0 ? String(n) : "?";
+    }
+    function pcCompute(r) {
+      var A = new Date(
+          +r.a.slice(0, 4),
+          +r.a.slice(5, 7) - 1,
+          +r.a.slice(8),
+          DAY_START_HOUR,
+        ).getTime(),
+        B = new Date(
+          +r.b.slice(0, 4),
+          +r.b.slice(5, 7) - 1,
+          +r.b.slice(8) + 1,
+          DAY_START_HOUR,
+        ).getTime(),
+        map = pcMap(),
+        rows = {};
+      function row(dk) {
+        return (rows[dk] = rows[dk] || {
+          d: dk,
+          open: 0,
+          cols: {},
+          other: { t: 0, n: 0 },
+        });
+      }
+      // temps exercé : temps du programme de laminage dans chaque diamètre, ramené à l'ouverture de la journée
+      for (var k = r.a; k <= r.b; k = rotAddDays(k, 1)) {
+        var p = k.split("-"),
+          a = new Date(+p[0], +p[1] - 1, +p[2], DAY_START_HOUR).getTime(),
+          b = new Date(+p[0], +p[1] - 1, +p[2] + 1, DAY_START_HOUR).getTime(),
+          v = prodGet(k),
+          open = v.ouverture;
+        if (open === 0) continue;
+        var ratio = open == null ? 1 : Math.min(1, open / 1440),
+          assigned = 0;
+        programList.forEach(function (pg) {
+          var o = Math.min(b, pg.end) - Math.max(a, pg.start);
+          if (o <= 0) return;
+          row(pcDiamKey(pg.diam)).open += o * ratio;
+          assigned += o * ratio;
+        });
+        if (open != null && open * 60000 - assigned > 60000)
+          row("?").open += open * 60000 - assigned;
+      }
+      // arrêts : temps (ramené à la période), % du temps exercé, nombre
+      stops.forEach(function (s) {
+        var o = Math.min(s.end, B) - Math.max(s.start, A);
+        if (o <= 0 && !(s.start >= A && s.start < B)) return;
+        o = Math.max(0, o);
+        var R = row(pcDiamKey(s.diam)),
+          c = map[normCode(s.fer)],
+          cell = c ? (R.cols[c] = R.cols[c] || { t: 0, n: 0 }) : R.other;
+        cell.t += o;
+        if (s.start >= A && s.start < B) cell.n++;
+      });
+      var list = Object.keys(rows)
+        .map(function (k) {
+          return rows[k];
+        })
+        .filter(function (x) {
+          return x.open > 0 || Object.keys(x.cols).length || x.other.t;
+        })
+        .sort(function (x, y) {
+          return (x.d === "?" ? 1e9 : +x.d) - (y.d === "?" ? 1e9 : +y.d);
+        });
+      var tot = { d: "**", open: 0, cols: {}, other: { t: 0, n: 0 } };
+      list.forEach(function (x) {
+        tot.open += x.open;
+        Object.keys(x.cols).forEach(function (c) {
+          var t = (tot.cols[c] = tot.cols[c] || { t: 0, n: 0 });
+          t.t += x.cols[c].t;
+          t.n += x.cols[c].n;
+        });
+        tot.other.t += x.other.t;
+        tot.other.n += x.other.n;
+      });
+      return { rows: list, tot: tot };
+    }
+    function pcCell(c, open) {
+      c = c || { t: 0, n: 0 };
+      return (
+        '<td class="pc-c"><div>' +
+        pcHM(c.t) +
+        "</div><div>" +
+        (open ? pcPct(c.t / open) : "—") +
+        "</div><div>" +
+        (c.n ? c.n : "&nbsp;") +
+        "</div></td>"
+      );
+    }
+    function pcTableHtml(r, P) {
+      var head =
+        '<table class="pc10-table"><thead><tr><th></th><th>Temps<br />exer.</th>' +
+        PC10_COLS.map(function (c) {
+          return (
+            "<th>" +
+            c[2].replace("|", "<br />") +
+            '<br /><span class="pc-code">-' +
+            c[1] +
+            "-</span></th>"
+          );
+        }).join("") +
+        '<th>Autres<br />arrêts<br /><span class="pc-code">&nbsp;</span></th></tr><tr class="pc-unit"><th></th><th>hh mn</th>' +
+        PC10_COLS.map(function () {
+          return "<th>hh mn</th>";
+        }).join("") +
+        "<th>hh mn</th></tr></thead><tbody>";
+      function line(x, tot) {
+        return (
+          "<tr" +
+          (tot ? ' class="pc-tot"' : "") +
+          '><td class="pc-d">' +
+          (x.d === "**"
+            ? "**"
+            : x.d === "?"
+              ? "Ø ?"
+              : (+x.d).toFixed(2).replace(".", ",")) +
+          '</td><td class="pc-c pc-open"><div>' +
+          pcHM(x.open) +
+          "</div></td>" +
+          PC10_COLS.map(function (c) {
+            return pcCell(x.cols[c[0]], x.open);
+          }).join("") +
+          pcCell(x.other, x.open) +
+          "</tr>"
+        );
+      }
+      return (
+        head +
+        P.rows
+          .map(function (x) {
+            return line(x);
+          })
+          .join("") +
+        line(P.tot, true) +
+        "</tbody></table>"
+      );
+    }
+    var pcLast = null;
+    function renderPC10() {
+      var r = pcRange(),
+        ae = document.activeElement;
+      document.querySelectorAll("[data-pc-mode]").forEach(function (b) {
+        b.setAttribute("aria-pressed", b.dataset.pcMode === r.mode);
+      });
+      $("pcLabDay").hidden = r.mode !== "day";
+      $("pcLabWeek").hidden = r.mode !== "week";
+      $("pcLabMonth").hidden = r.mode !== "month";
+      $("pcLabYear").hidden = r.mode !== "year";
+      if (!(ae && ae.id === "pcDay")) $("pcDay").value = r.a;
+      if (!(ae && ae.id === "pcWeek"))
+        $("pcWeek").value = r.mode === "week" ? wkVal(r.a) : "";
+      if (!(ae && ae.id === "pcMonth")) $("pcMonth").value = r.a.slice(0, 7);
+      if (!(ae && ae.id === "pcYear")) $("pcYear").value = r.a.slice(0, 4);
+      var P = pcCompute(r);
+      pcLast = { r: r, P: P };
+      $("pcTitle").textContent =
+        "PC10 · Compte rendu laminoir du " + frDay(r.a) + " au " + frDay(r.b);
+      $("pcTable").innerHTML = P.rows.length
+        ? pcTableHtml(r, P)
+        : '<div class="empty">Aucun programme de laminage ni arrêt sur cette période.</div>';
+      renderPcMap();
+    }
+    var pcMapEditing = false;
+    function renderPcMap() {
+      var box = $("pcMap"),
+        ae = document.activeElement;
+      if (pcMapEditing || (ae && ae.matches && ae.matches("#pcMap input")))
+        return;
+      var m = kpi.pc10Map || {},
+        dis = isAdmin() ? "" : " disabled";
+      box.innerHTML =
+        '<div class="pc-map">' +
+        PC10_COLS.map(function (c) {
+          var v = m[c[0]] != null ? m[c[0]] : c[3],
+            names = String(v)
+              .split(/[,;\s]+/)
+              .filter(Boolean)
+              .map(function (code) {
+                return codeName("fer", code) || "?";
+              });
+          return (
+            '<label class="f">' +
+            c[2].replace("|", " ") +
+            " (-" +
+            c[1] +
+            '-)<input data-pc-map="' +
+            c[0] +
+            '" value="' +
+            esc(v) +
+            '"' +
+            dis +
+            ' /><span class="muted">' +
+            esc(
+              names
+                .filter(function (n, i, a) {
+                  return a.indexOf(n) === i;
+                })
+                .join(", ") || "aucun code",
+            ) +
+            "</span></label>"
+          );
+        }).join("") +
+        "</div>";
+    }
+    $("pcMap").addEventListener("focusin", function () {
+      pcMapEditing = true;
+    });
+    $("pcMap").addEventListener("focusout", function () {
+      pcMapEditing = false;
+      setTimeout(function () {
+        if (curTab === "pc10") renderPC10();
+      }, 0);
+    });
+    $("pcMap").addEventListener("change", function (e) {
+      var k = e.target.dataset.pcMap;
+      if (!k || !isAdmin()) return;
+      var m = Object.assign({}, kpi.pc10Map || {});
+      m[k] = e.target.value.trim();
+      writeKpi("pc10Map", m);
+    });
+    document.querySelectorAll("[data-pc-mode]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var r = pcRange();
+        ui.pcMode = b.dataset.pcMode;
+        // garder la même période de référence
+        if (ui.pcMode === "day") ui.pcDay = ui.pcDay || r.b;
+        if (ui.pcMode === "week") ui.pcWeek = ui.pcWeek || eqWeekKey(r.a);
+        if (ui.pcMode === "month") ui.pcMonth = ui.pcMonth || r.a.slice(0, 7);
+        if (ui.pcMode === "year") ui.pcYear = ui.pcYear || +r.a.slice(0, 4);
+        renderPC10();
+      });
+    });
+    function pcShift(n) {
+      var r = pcRange();
+      if (r.mode === "day") ui.pcDay = rotAddDays(r.a, n);
+      else if (r.mode === "week") ui.pcWeek = rotAddDays(r.a, 7 * n);
+      else if (r.mode === "year") ui.pcYear = +r.a.slice(0, 4) + n;
+      else ui.pcMonth = moShift(r.a.slice(0, 7), n);
+      renderPC10();
+    }
+    $("pcPrev").addEventListener("click", function () {
+      pcShift(-1);
+    });
+    $("pcNext").addEventListener("click", function () {
+      pcShift(1);
+    });
+    $("pcDay").addEventListener("change", function () {
+      if (this.value) ui.pcDay = this.value;
+      renderPC10();
+    });
+    $("pcWeek").addEventListener("change", function () {
+      var r = wkRange(this.value);
+      if (r) ui.pcWeek = r.a;
+      renderPC10();
+    });
+    $("pcMonth").addEventListener("change", function () {
+      if (/^\d{4}-\d{2}$/.test(this.value)) ui.pcMonth = this.value;
+      renderPC10();
+    });
+    $("pcYear").addEventListener("change", function () {
+      var y = +this.value;
+      if (y > 2000 && y < 2200) ui.pcYear = y;
+      renderPC10();
+    });
+    $("pcCopy").addEventListener("click", function () {
+      if (!pcLast) return;
+      var P = pcLast.P,
+        cols = PC10_COLS.map(function (c) {
+          return c[2].replace("|", " ") + " -" + c[1] + "-";
+        }).concat(["Autres arrêts"]),
+        L = [
+          [
+            "Compte rendu laminoir du " +
+              frDay(pcLast.r.a) +
+              " au " +
+              frDay(pcLast.r.b),
+          ].join("\t"),
+        ];
+      var h = ["Diamètre", "Temps exercé (h)"];
+      cols.forEach(function (c) {
+        h.push(c + " (h)", c + " (%)", c + " (nb)");
+      });
+      L.push(h.join("\t"));
+      P.rows.concat([P.tot]).forEach(function (x) {
+        var line = [
+          x.d === "**" ? "Total" : x.d,
+          (x.open / 36e5).toFixed(2).replace(".", ","),
+        ];
+        PC10_COLS.map(function (c) {
+          return x.cols[c[0]] || { t: 0, n: 0 };
+        })
+          .concat([x.other])
+          .forEach(function (c) {
+            line.push(
+              (c.t / 36e5).toFixed(2).replace(".", ","),
+              x.open ? ((c.t / x.open) * 100).toFixed(2).replace(".", ",") : "",
+              c.n,
+            );
+          });
+        L.push(line.join("\t"));
+      });
+      try {
+        navigator.clipboard.writeText(L.join("\n")).then(
+          function () {
+            toast("PC10 copié : collez dans Excel");
+          },
+          function () {
+            toast("Copie refusée par le navigateur");
+          },
+        );
+      } catch (e) {
+        toast("Copie refusée par le navigateur");
+      }
+    });
+    $("pcPdf").addEventListener("click", function () {
+      if (!pcLast || !pcLast.P.rows.length) {
+        toast("Rien à exporter sur cette période.");
+        return;
+      }
+      var b = this,
+        r = pcLast.r,
+        body =
+          '<div class="hd">' +
+          (r.mode === "year"
+            ? '<div class="bigper">Année<small>' +
+              r.a.slice(0, 4) +
+              "</small></div>"
+            : r.mode === "day"
+              ? '<div class="bigper">' +
+                frDay(r.a).slice(0, 5) +
+                "<small>" +
+                r.a.slice(0, 4) +
+                "</small></div>"
+              : bigPeriod(r.a, r.b)) +
+          '<div class="brand">RIVA · 201 LAMINOIR 01</div><h1>PC10 · Compte rendu laminoir</h1><div class="per">' +
+          esc(pcLabel(r)) +
+          " · du " +
+          frDay(r.a) +
+          " au " +
+          frDay(r.b) +
+          '</div></div><div class="pc-pdf">' +
+          pcTableHtml(r, pcLast.P) +
+          '</div><div class="foot">Temps (hh mn) · % du temps exercé · nombre d\'arrêts. Document établi le ' +
+          new Date().toLocaleDateString("fr-FR") +
+          " · Arrêts de production RIVA</div>";
+      b.disabled = true;
+      b.textContent = "Préparation du PDF…";
+      var tag =
+        r.mode === "day"
+          ? r.a
+          : r.mode === "year"
+            ? r.a.slice(0, 4)
+            : periodFileTag(r.a, r.b);
+      rivaMakePdf(body, "PC10_" + tag + ".pdf", true)
+        .catch(function () {
+          toast(
+            "Le PDF n'a pas pu être généré (bibliothèque PDF inaccessible sur ce réseau).",
+          );
+        })
+        .then(function () {
+          b.disabled = false;
+          b.textContent = "Exporter en PDF";
+        });
+    });
+
     var HOME_MENU = [
       [
         "Saisie",
@@ -19585,6 +20207,10 @@
             "Statistiques robot ALPA (copier-coller), % étiquette par journée",
           ],
           [
+            "pc10",
+            "Compte rendu laminoir par diamètre et type d'arrêt : jour, semaine, mois, année",
+          ],
+          [
             "canalyse",
             "Températures de défournement et d'enfournement par journée, arrêts four",
           ],
@@ -19630,6 +20256,7 @@
       csaisie: "Daguenet",
       soudeuse: "Daguenet",
       etiquette: "Daguenet",
+      pc10: "Desobry",
     };
     function renderHome() {
       $("homeMenu").innerHTML = HOME_MENU.map(function (g) {
