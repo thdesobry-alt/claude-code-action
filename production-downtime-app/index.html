@@ -1748,6 +1748,16 @@
   .pc10-table .pc-c div:nth-child(2) {
     color: var(--muted);
   }
+  .pc10-table .pc-sum {
+    background: var(--surface-2);
+  }
+  .pc10-table th.pc-sum {
+    color: var(--fg);
+  }
+  .pc10-table td.pc-run {
+    font-weight: 700;
+    color: var(--bar);
+  }
   .pc10-table tr.pc-tot td {
     border-top: 2px solid var(--fg);
     font-weight: 700;
@@ -19839,6 +19849,7 @@
       }
       // arrêts : temps (ramené à la période), % du temps exercé, nombre
       stops.forEach(function (s) {
+        if (isMissingBillet(s)) return; // manque billettes (26) : hors PC10, comme pour le taux de marche
         var o = Math.min(s.end, B) - Math.max(s.start, A);
         if (o <= 0 && !(s.start >= A && s.start < B)) return;
         o = Math.max(0, o);
@@ -19871,6 +19882,16 @@
       });
       return { rows: list, tot: tot };
     }
+    // temps d'arrêt total d'une ligne : toutes les colonnes + autres arrêts
+    function pcStopTot(x) {
+      var t = x.other.t,
+        n = x.other.n;
+      Object.keys(x.cols).forEach(function (c) {
+        t += x.cols[c].t;
+        n += x.cols[c].n;
+      });
+      return { t: t, n: n };
+    }
     function pcCell(c, open) {
       c = c || { t: 0, n: 0 };
       return (
@@ -19895,11 +19916,13 @@
             "-</span></th>"
           );
         }).join("") +
-        '<th>Autres<br />arrêts<br /><span class="pc-code">&nbsp;</span></th></tr><tr class="pc-unit"><th></th><th>hh mn</th>' +
+        '<th>Autres<br />arrêts<br /><span class="pc-code">&nbsp;</span></th>' +
+        '<th class="pc-sum">Temps<br />arrêt<br />total</th><th class="pc-sum">Taux<br />d\'arrêt</th><th class="pc-sum">Taux<br />de marche</th>' +
+        '</tr><tr class="pc-unit"><th></th><th>hh mn</th>' +
         PC10_COLS.map(function () {
           return "<th>hh mn</th>";
         }).join("") +
-        "<th>hh mn</th></tr></thead><tbody>";
+        '<th>hh mn</th><th class="pc-sum">hh mn</th><th class="pc-sum">%</th><th class="pc-sum">%</th></tr></thead><tbody>';
       function line(x, tot) {
         return (
           "<tr" +
@@ -19917,6 +19940,15 @@
             return pcCell(x.cols[c[0]], x.open);
           }).join("") +
           pcCell(x.other, x.open) +
+          (function () {
+            var T = pcStopTot(x),
+              ta = x.open ? T.t / x.open : null;
+            return (
+              '<td class="pc-c pc-sum"><div>' + pcHM(T.t) + "</div><div>&nbsp;</div><div>" + (T.n || "&nbsp;") + "</div></td>" +
+              '<td class="pc-c pc-sum"><div>' + (ta == null ? "—" : pcPct(ta)) + "</div></td>" +
+              '<td class="pc-c pc-sum pc-run"><div>' + (ta == null ? "—" : pcPct(Math.max(0, 1 - ta))) + "</div></td>"
+            );
+          })() +
           "</tr>"
         );
       }
@@ -20076,6 +20108,7 @@
       cols.forEach(function (c) {
         h.push(c + " (h)", c + " (%)", c + " (nb)");
       });
+      h.push("Temps arrêt total (h)", "Nombre d'arrêts", "Taux d'arrêt (%)", "Taux de marche (%)");
       L.push(h.join("\t"));
       P.rows.concat([P.tot]).forEach(function (x) {
         var line = [
@@ -20093,6 +20126,14 @@
               c.n,
             );
           });
+        var T = pcStopTot(x),
+          ta = x.open ? T.t / x.open : null;
+        line.push(
+          (T.t / 36e5).toFixed(2).replace(".", ","),
+          T.n,
+          ta == null ? "" : (ta * 100).toFixed(2).replace(".", ","),
+          ta == null ? "" : (Math.max(0, 1 - ta) * 100).toFixed(2).replace(".", ","),
+        );
         L.push(line.join("\t"));
       });
       try {
