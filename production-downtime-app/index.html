@@ -1709,6 +1709,76 @@
     font-weight: 600;
     border-bottom: 2px solid var(--line);
   }
+  .ea-gh {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 4px 0 6px;
+  }
+  .ea-kpis {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    margin-bottom: 8px;
+  }
+  .ea-tile {
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  .ea-tile:hover {
+    border-color: var(--bar);
+  }
+  .ea-tile.sel {
+    border-color: var(--bar);
+    box-shadow: inset 0 0 0 2px var(--bar);
+    background: var(--surface-2);
+  }
+  .ea-tile .v {
+    font-size: 19px;
+  }
+  svg.ea-svg {
+    max-width: 1000px;
+  }
+  .chart .ea-line {
+    fill: none;
+    stroke: var(--bar);
+    stroke-width: 2;
+  }
+  .chart .ea-dot {
+    fill: var(--bar);
+  }
+  .chart .ea-dot.stop {
+    fill: var(--danger);
+  }
+  .chart .ea-stop {
+    fill: var(--danger-soft);
+    opacity: 0.85;
+  }
+  .chart .ea-st-line {
+    fill: none;
+    stroke: var(--danger);
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+  }
+  .chart .ea-st-dot {
+    fill: var(--danger);
+  }
+  .chart text.ea-st-t {
+    fill: var(--danger);
+  }
+  .ch-k.ea-k-bar {
+    border-radius: 0;
+    background: var(--bar);
+  }
+  .ch-k.ea-k-st {
+    border-radius: 0;
+    height: 3px;
+    background: var(--danger);
+  }
+  .ch-k.ea-k-dotstop {
+    background: var(--danger);
+  }
   .pc10-table {
     font-family: var(--font-data);
     font-size: 12px;
@@ -2120,6 +2190,9 @@
       Poids des fardeaux
     </button>
     <button role="tab" data-tab="pc10" aria-selected="false">PC10</button>
+    <button role="tab" data-tab="eau" aria-selected="false">
+      Station d'eau
+    </button>
     <button role="tab" data-tab="etiquette" aria-selected="false">
       Étiquette
     </button>
@@ -3268,6 +3341,71 @@
     </div>
   </section>
 
+  <section data-panel="eau" class="stack" hidden>
+    <div class="panel stack">
+      <div
+        class="row"
+        style="justify-content: space-between; align-items: flex-end"
+      >
+        <div>
+          <h2>Station d'eau</h2>
+          <p class="hint" id="eaSub"></p>
+        </div>
+        <div class="row">
+          <button class="btn" id="eaPrev" aria-label="Journée précédente">
+            ◀
+          </button>
+          <label class="f"
+            >Journée de production<input type="date" id="eaDay"
+          /></label>
+          <button class="btn" id="eaNext" aria-label="Journée suivante">
+            ▶
+          </button>
+          <button class="btn" id="eaLast">Dernière journée</button>
+        </div>
+      </div>
+      <div id="eaTiles"></div>
+      <label class="fd-drop" id="eaDrop" tabindex="0">
+        <input
+          type="file"
+          id="eaFile"
+          accept=".xls,.xlsx,.csv,.txt"
+          multiple
+          hidden
+        />
+        <strong
+          >Glisser ici les exports de la station d'eau (conso, rejet
+          horaire…)</strong
+        >
+        <span class="muted"
+          >ou cliquer pour les choisir · plusieurs fichiers possibles · les
+          heures déjà connues sont remplacées</span
+        >
+      </label>
+    </div>
+    <div class="panel stack">
+      <div
+        class="row"
+        style="justify-content: space-between; align-items: flex-end"
+      >
+        <h2 class="cr-h" id="eaChartTitle">Évolution</h2>
+        <div class="seg" role="group" aria-label="Période du graphique">
+          <button type="button" data-ea-span="day" aria-pressed="false">
+            Journée (horaire)
+          </button>
+          <button type="button" data-ea-span="week" aria-pressed="true">
+            7 jours (horaire)
+          </button>
+          <button type="button" data-ea-span="month" aria-pressed="false">
+            Mois (par jour)
+          </button>
+        </div>
+      </div>
+      <div id="eaChart"></div>
+      <p class="hint" id="eaCorr"></p>
+    </div>
+  </section>
+
   <section data-panel="kpi" class="stack" hidden>
     <div class="panel stack">
       <div>
@@ -4366,6 +4504,7 @@
         fard: fard,
         chauffe: chauffe,
         etiq: etiq,
+        eau: eau,
       };
       try {
         localStorage.setItem(
@@ -4466,6 +4605,7 @@
         fard: fard,
         chauffe: chauffe,
         etiq: etiq,
+        eau: eau,
         codes: codesCustom ? { fer: codes.fer, macc: codes.macc } : null,
       });
     }
@@ -4485,6 +4625,7 @@
       fard = s.fard || {};
       chauffe = s.chauffe || {};
       etiq = s.etiq || {};
+      eau = s.eau || {};
       if (s.codes && (s.codes.fer || s.codes.macc)) {
         codes = {
           fer: s.codes.fer || DEFAULT_CODES.fer,
@@ -4514,6 +4655,7 @@
           fard: {},
           chauffe: {},
           etiq: {},
+          eau: {},
           codes: null,
         },
         groups = {},
@@ -4695,6 +4837,7 @@
           fard: {},
           chauffe: {},
           etiq: {},
+          eau: {},
           codes: null,
         };
       var d = JSON.parse(text);
@@ -4715,6 +4858,7 @@
           fard: d.fard || {},
           chauffe: d.chauffe || {},
           etiq: d.etiq || {},
+          eau: d.eau || {},
           codes: d.codes || null,
         };
       if (d && Array.isArray(d.arrets)) return fromExport(d);
@@ -4742,6 +4886,7 @@
           fard: s.fard || {},
           chauffe: s.chauffe || {},
           etiq: s.etiq || {},
+          eau: s.eau || {},
           codes: s.codes,
         }),
       );
@@ -5530,6 +5675,7 @@
           fard = d.fard || {};
           chauffe = d.chauffe || {};
           etiq = d.etiq || {};
+          eau = d.eau || {};
         }
       } catch (e) {}
     }
@@ -5587,7 +5733,8 @@
     }
     var fard = {},
       chauffe = {},
-      etiq = {};
+      etiq = {},
+      eau = {};
     // énergie par journée : config/energy = {items: {jour: {gm, gp, em, ep}}} ; objectifs : config/kpi = {items: {taux|prod|gaz|elec: {obj, seuil, lim}, units: {gaz, elec}}}
     var energy = {},
       kpi = {};
@@ -6670,6 +6817,7 @@
       document.querySelector('nav.tabs [data-tab="equipes"]').hidden =
         !canEquipes();
       document.querySelector('nav.tabs [data-tab="pc10"]').hidden = !isAdmin();
+      document.querySelector('nav.tabs [data-tab="eau"]').hidden = !isAdmin();
       // Soudeuse et Étiquette : Admin et Daguenet
       document.querySelector('nav.tabs [data-tab="soudeuse"]').hidden = !(
         isAdmin() || hasExtra("soudeuse")
@@ -14790,6 +14938,7 @@
           ((ui.tab === "rotation" || ui.tab === "equipes") && !canEquipes()) ||
           (ui.tab === "soudeuse" && !hasExtra("soudeuse")) ||
           ui.tab === "pc10" ||
+          ui.tab === "eau" ||
           (ui.tab === "etiquette" && !hasExtra("etiquette")) ||
           ui.tab === "kpi" ||
           ui.tab === "couts" ||
@@ -14833,6 +14982,7 @@
         tab === "soudeuse" ||
         tab === "etiquette" ||
         tab === "pc10" ||
+        tab === "eau" ||
         tab === "cr" ||
         tab === "home" ||
         tab === "nc" ||
@@ -14854,6 +15004,7 @@
       if (tab === "soudeuse") renderSoudeuse();
       if (tab === "etiquette") renderEtiquette();
       if (tab === "pc10") renderPC10();
+      if (tab === "eau") renderEau();
       if (tab === "equipes") renderEquipes();
       if (tab === "kpi") renderKpiCfg();
       if (tab === "nc") renderNC();
@@ -19944,9 +20095,17 @@
             var T = pcStopTot(x),
               ta = x.open ? T.t / x.open : null;
             return (
-              '<td class="pc-c pc-sum"><div>' + pcHM(T.t) + "</div><div>&nbsp;</div><div>" + (T.n || "&nbsp;") + "</div></td>" +
-              '<td class="pc-c pc-sum"><div>' + (ta == null ? "—" : pcPct(ta)) + "</div></td>" +
-              '<td class="pc-c pc-sum pc-run"><div>' + (ta == null ? "—" : pcPct(Math.max(0, 1 - ta))) + "</div></td>"
+              '<td class="pc-c pc-sum"><div>' +
+              pcHM(T.t) +
+              "</div><div>&nbsp;</div><div>" +
+              (T.n || "&nbsp;") +
+              "</div></td>" +
+              '<td class="pc-c pc-sum"><div>' +
+              (ta == null ? "—" : pcPct(ta)) +
+              "</div></td>" +
+              '<td class="pc-c pc-sum pc-run"><div>' +
+              (ta == null ? "—" : pcPct(Math.max(0, 1 - ta))) +
+              "</div></td>"
             );
           })() +
           "</tr>"
@@ -20108,7 +20267,12 @@
       cols.forEach(function (c) {
         h.push(c + " (h)", c + " (%)", c + " (nb)");
       });
-      h.push("Temps arrêt total (h)", "Nombre d'arrêts", "Taux d'arrêt (%)", "Taux de marche (%)");
+      h.push(
+        "Temps arrêt total (h)",
+        "Nombre d'arrêts",
+        "Taux d'arrêt (%)",
+        "Taux de marche (%)",
+      );
       L.push(h.join("\t"));
       P.rows.concat([P.tot]).forEach(function (x) {
         var line = [
@@ -20132,7 +20296,9 @@
           (T.t / 36e5).toFixed(2).replace(".", ","),
           T.n,
           ta == null ? "" : (ta * 100).toFixed(2).replace(".", ","),
-          ta == null ? "" : (Math.max(0, 1 - ta) * 100).toFixed(2).replace(".", ","),
+          ta == null
+            ? ""
+            : (Math.max(0, 1 - ta) * 100).toFixed(2).replace(".", ","),
         );
         L.push(line.join("\t"));
       });
@@ -20200,6 +20366,737 @@
         });
     });
 
+    // ---------- Station d'eau : exports horaires (consommations, rejets, pH, températures) ----------
+    // config/eau = {items: {"AAAA-MM": {s: {"nom de la mesure": [valeur heure 0 du 1er, heure 1, … (24 × nb jours)]}}}}
+    // horodatage h = mesure de l'heure écoulée (h-1 → h) ; journée de production D = relevés de D 9h à D+1 8h.
+    // Types : « cumul » (compteur journalier remis à zéro à 9h : total = relevé de 8h), « moyenne » (pH, température),
+    // « somme » (volumes horaires).
+    function eaKind(name) {
+      return /cumul/i.test(name)
+        ? "cumul"
+        : /(^|\s)ph(\s|$)|temp[ée]rature/i.test(name)
+          ? "mean"
+          : "sum";
+    }
+    function eaUnit(name) {
+      var k = eaKind(name);
+      return k === "mean" ? (/temp[ée]rature/i.test(name) ? "°C" : "") : "m³";
+    }
+    function eaGroup(name) {
+      return /rejet|deconcentration direct laminoir|regeneration|ph |temperature/i.test(
+        name + " ",
+      )
+        ? "Rejets et qualité"
+        : "Consommations";
+    }
+    function eaSeries() {
+      var o = {};
+      Object.keys(eau).forEach(function (m) {
+        Object.keys((eau[m] && eau[m].s) || {}).forEach(function (n) {
+          o[n] = 1;
+        });
+      });
+      return Object.keys(o);
+    }
+    function eaVal(name, d) {
+      // d : Date locale à l'heure pile
+      var m = d.getFullYear() + "-" + pad(d.getMonth() + 1),
+        arr = eau[m] && eau[m].s && eau[m].s[name];
+      if (!arr) return null;
+      var v = arr[(d.getDate() - 1) * 24 + d.getHours()];
+      return v == null ? null : v;
+    }
+    function eaHourDate(dayKey, i) {
+      // i = 0..23 : relevés de 9h (jour D) à 8h (D+1)
+      var p = dayKey.split("-");
+      return new Date(+p[0], +p[1] - 1, +p[2], DAY_START_HOUR + 1 + i);
+    }
+    // valeur horaire « lisible » : volume de l'heure (cumul → différence), sinon la mesure
+    function eaHourly(name, d) {
+      var v = eaVal(name, d);
+      if (v == null) return null;
+      if (eaKind(name) !== "cumul") return v;
+      if (d.getHours() === DAY_START_HOUR + 1) return v; // premier relevé après la remise à zéro
+      var pv = eaVal(name, new Date(d.getTime() - 36e5));
+      return pv == null ? null : Math.max(0, v - pv);
+    }
+    function eaDay(name, dayKey) {
+      var k = eaKind(name),
+        vals = [];
+      for (var i = 0; i < 24; i++)
+        vals.push(eaVal(name, eaHourDate(dayKey, i)));
+      var n = vals.filter(function (v) {
+        return v != null;
+      });
+      if (!n.length) return null;
+      var r = { n: n.length, full: n.length === 24 };
+      if (k === "cumul") {
+        var last = null;
+        vals.forEach(function (v) {
+          if (v != null) last = v;
+        });
+        r.v = last;
+      } else if (k === "mean")
+        r.v =
+          n.reduce(function (s, v) {
+            return s + v;
+          }, 0) / n.length;
+      else
+        r.v = n.reduce(function (s, v) {
+          return s + v;
+        }, 0);
+      return r;
+    }
+    function eaDays() {
+      var out = {};
+      Object.keys(eau).forEach(function (m) {
+        var S = (eau[m] && eau[m].s) || {};
+        Object.keys(S).forEach(function (n) {
+          (S[n] || []).forEach(function (v, i) {
+            if (v == null) return;
+            var d = new Date(
+              +m.slice(0, 4),
+              +m.slice(5) - 1,
+              1 + Math.floor(i / 24),
+              i % 24,
+            );
+            out[rotKey(prodDay(d.getTime() - 36e5))] = 1;
+          });
+        });
+      });
+      return Object.keys(out).sort();
+    }
+    function eaFmt(name, v) {
+      if (v == null) return "—";
+      var u = eaUnit(name);
+      return (
+        fmtNum(v, eaKind(name) === "mean" ? 2 : v < 10 ? 2 : 1) +
+        (u ? " " + u : "")
+      );
+    }
+    // ---- import ----
+    async function eaImport(files) {
+      if (!isAdmin()) return;
+      var total = 0,
+        names = {},
+        months = {};
+      for (var f = 0; f < files.length; f++) {
+        var rows;
+        try {
+          rows = await fdReadFile(files[f]);
+        } catch (e) {
+          toast("Lecture impossible : " + files[f].name);
+          continue;
+        }
+        var hi = -1;
+        for (var i = 0; i < Math.min(rows.length, 20) && hi < 0; i++)
+          if (/^date/i.test(String((rows[i] || [])[0] || "").trim())) hi = i;
+        if (hi < 0) {
+          toast("Colonne Date introuvable dans « " + files[f].name + " »");
+          continue;
+        }
+        var head = rows[hi].map(function (h) {
+          return String(h == null ? "" : h).trim();
+        });
+        for (var r = hi + 1; r < rows.length; r++) {
+          var row = rows[r] || [],
+            ms = fdDate(row[0]);
+          if (ms == null) continue;
+          var d = new Date(Math.round(ms / 36e5) * 36e5),
+            mk = d.getFullYear() + "-" + pad(d.getMonth() + 1),
+            idx = (d.getDate() - 1) * 24 + d.getHours();
+          for (var c = 1; c < head.length; c++) {
+            if (!head[c]) continue;
+            var v = fdNum(row[c]);
+            if (isNaN(v)) continue;
+            var M = (months[mk] = months[mk] || {}),
+              arr = (M[head[c]] = M[head[c]] || []);
+            arr[idx] = Math.round(v * 1000) / 1000;
+            names[head[c]] = 1;
+          }
+          total++;
+        }
+      }
+      var mks = Object.keys(months);
+      if (!mks.length) {
+        toast("Aucune mesure horaire reconnue.");
+        return;
+      }
+      await Promise.all(
+        mks.map(function (mk) {
+          var cur = (eau[mk] && eau[mk].s) || {},
+            s = Object.assign({}, cur),
+            len = new Date(+mk.slice(0, 4), +mk.slice(5), 0).getDate() * 24;
+          Object.keys(months[mk]).forEach(function (n) {
+            var a = (cur[n] || []).slice(),
+              nw = months[mk][n];
+            for (var k = 0; k < len; k++) {
+              if (nw[k] != null) a[k] = nw[k];
+              else if (a[k] === undefined) a[k] = null;
+            }
+            a.length = len;
+            s[n] = a;
+          });
+          return writeConfigItem("eau", eau, mk, {
+            s: s,
+            at: Date.now(),
+            by: myId,
+          });
+        }),
+      );
+      toast(
+        total +
+          " relevé(s) horaire(s) importé(s) · " +
+          Object.keys(names).length +
+          " mesure(s)",
+      );
+      ui.eaDay = null;
+      ui.eaSel = null;
+      renderAll();
+    }
+    // ---- affichage ----
+    function eaDayKey() {
+      var ds = eaDays();
+      if (!ui.eaDay)
+        ui.eaDay = ds[ds.length - 1] || rotKey(prodDay(Date.now()));
+      return ui.eaDay;
+    }
+    function renderEau() {
+      var k = eaDayKey(),
+        names = eaSeries(),
+        ae = document.activeElement;
+      $("eaDrop").hidden = !isAdmin();
+      if (!(ae && ae.id === "eaDay")) $("eaDay").value = k;
+      if (!names.length) {
+        $("eaSub").textContent =
+          "Aucune donnée : glissez les exports Excel de la station d'eau.";
+        $("eaTiles").innerHTML = "";
+        $("eaChart").innerHTML = "";
+        $("eaCorr").textContent = "";
+        return;
+      }
+      if (!ui.eaSel || names.indexOf(ui.eaSel) < 0)
+        ui.eaSel =
+          names.filter(function (n) {
+            var D = eaDay(n, k);
+            return D && D.v > 0 && eaKind(n) !== "mean";
+          })[0] || names[0];
+      var prev = rotAddDays(k, -1),
+        anyPartial = false,
+        groups = {};
+      names.forEach(function (n) {
+        (groups[eaGroup(n)] = groups[eaGroup(n)] || []).push(n);
+      });
+      $("eaSub").textContent =
+        "Journée du " +
+        frDay(k) +
+        " (8h à 8h le lendemain) · cliquez sur une mesure pour voir son évolution, croisée avec les arrêts de production.";
+      $("eaTiles").innerHTML = ["Consommations", "Rejets et qualité"]
+        .filter(function (g) {
+          return groups[g];
+        })
+        .map(function (g) {
+          return (
+            '<h3 class="ea-gh">' +
+            g +
+            '</h3><div class="kpis ea-kpis">' +
+            groups[g]
+              .map(function (n) {
+                var D = eaDay(n, k),
+                  P = eaDay(n, prev),
+                  // écart avec la veille : seulement si les deux journées sont complètes (24 relevés)
+                  delta =
+                    D && P && D.full && P.full && Math.abs(P.v) >= 1
+                      ? (D.v - P.v) / Math.abs(P.v)
+                      : null;
+                if (D && !D.full) anyPartial = true;
+                return (
+                  '<button type="button" class="kpi ea-tile' +
+                  (n === ui.eaSel ? " sel" : "") +
+                  '" data-ea-sel="' +
+                  esc(n) +
+                  '"><div class="l">' +
+                  esc(n) +
+                  '</div><div class="v">' +
+                  eaFmt(n, D && D.v) +
+                  "</div>" +
+                  '<div class="muted">' +
+                  (eaKind(n) === "mean"
+                    ? "moyenne de la journée"
+                    : eaKind(n) === "cumul"
+                      ? "cumul de la journée"
+                      : "total de la journée") +
+                  (D && !D.full ? " · " + D.n + " h sur 24" : "") +
+                  (delta != null && isFinite(delta) && eaKind(n) !== "mean"
+                    ? ' · <span class="' +
+                      (delta > 0.1 ? "kpi-warn" : "") +
+                      '">' +
+                      (delta >= 0 ? "+" : "−") +
+                      Math.abs(Math.round(delta * 100)) +
+                      " % / veille</span>"
+                    : "") +
+                  "</div></button>"
+                );
+              })
+              .join("") +
+            "</div>"
+          );
+        })
+        .join("");
+      renderEauChart();
+    }
+    function eaStopsIn(a, b) {
+      return stops.filter(function (s) {
+        return s.end > a && s.start < b;
+      });
+    }
+    function eaPearson(x, y) {
+      var n = x.length;
+      if (n < 5) return null;
+      var mx = 0,
+        my = 0;
+      for (var i = 0; i < n; i++) {
+        mx += x[i];
+        my += y[i];
+      }
+      mx /= n;
+      my /= n;
+      var sxy = 0,
+        sx = 0,
+        sy = 0;
+      for (i = 0; i < n; i++) {
+        sxy += (x[i] - mx) * (y[i] - my);
+        sx += (x[i] - mx) * (x[i] - mx);
+        sy += (y[i] - my) * (y[i] - my);
+      }
+      return sx && sy ? sxy / Math.sqrt(sx * sy) : null;
+    }
+    function renderEauChart() {
+      var n = ui.eaSel,
+        span = ui.eaSpan || "week",
+        k = eaDayKey();
+      document.querySelectorAll("[data-ea-span]").forEach(function (b) {
+        b.setAttribute("aria-pressed", b.dataset.eaSpan === span);
+      });
+      var W = 1000,
+        H = 300,
+        L = 56,
+        R = 52,
+        T0 = 18,
+        B0 = 34,
+        cw = W - L - R,
+        ch = H - T0 - B0,
+        pts = [],
+        xs = [],
+        ys = [],
+        svg = "";
+      if (span === "month") {
+        var m = k.slice(0, 7),
+          rg = moRange(m);
+        for (var d = rg.a; d <= rg.b; d = rotAddDays(d, 1)) {
+          var D = eaDay(n, d),
+            p = d.split("-"),
+            a = new Date(+p[0], +p[1] - 1, +p[2], DAY_START_HOUR).getTime(),
+            st =
+              (stopTimeIn(a, a + 864e5) + stopTimeIn(a, a + 864e5, true)) /
+              36e5;
+          pts.push({ k: d, v: D ? D.v : null, st: st });
+        }
+        var vals = pts.filter(function (q) {
+            return q.v != null;
+          }),
+          mx =
+            Math.max.apply(
+              null,
+              vals
+                .map(function (q) {
+                  return q.v;
+                })
+                .concat([0]),
+            ) || 1,
+          sMax = Math.max(
+            1,
+            Math.max.apply(
+              null,
+              pts.map(function (q) {
+                return q.st;
+              }),
+            ),
+          ),
+          bw = cw / pts.length,
+          lo =
+            eaKind(n) === "mean"
+              ? Math.min.apply(
+                  null,
+                  vals
+                    .map(function (q) {
+                      return q.v;
+                    })
+                    .concat([mx]),
+                ) * 0.98
+              : 0,
+          Y = function (v) {
+            return T0 + ch - ((v - lo) / (mx * 1.05 - lo || 1)) * ch;
+          },
+          YS = function (h) {
+            return T0 + ch - (h / (sMax * 1.1)) * ch;
+          };
+        svg =
+          '<svg class="chart ea-svg" viewBox="0 0 ' +
+          W +
+          " " +
+          H +
+          '" role="img" aria-label="Évolution par journée">';
+        for (var g = 0; g <= 4; g++) {
+          var gv = lo + ((mx * 1.05 - lo) * g) / 4;
+          svg +=
+            '<line class="grid" x1="' +
+            L +
+            '" x2="' +
+            (W - R) +
+            '" y1="' +
+            Y(gv) +
+            '" y2="' +
+            Y(gv) +
+            '" /><text x="' +
+            (L - 6) +
+            '" y="' +
+            (Y(gv) + 4) +
+            '" text-anchor="end">' +
+            fmtNum(gv, gv < 10 ? 1 : 0) +
+            "</text>" +
+            '<text class="ea-st-t" x="' +
+            (W - R + 6) +
+            '" y="' +
+            (YS((sMax * 1.1 * g) / 4) + 4) +
+            '">' +
+            fmtNum((sMax * 1.1 * g) / 4, 1) +
+            " h</text>";
+        }
+        pts.forEach(function (q, i) {
+          var x = L + i * bw;
+          if (q.v != null)
+            svg +=
+              "<g><title>" +
+              frDay(q.k) +
+              " : " +
+              eaFmt(n, q.v) +
+              " · arrêts " +
+              fmtHM(q.st * 36e5) +
+              "</title>" +
+              '<rect class="bar" x="' +
+              (x + bw * 0.15) +
+              '" y="' +
+              Y(q.v) +
+              '" width="' +
+              bw * 0.7 +
+              '" height="' +
+              Math.max(0, T0 + ch - Y(q.v)) +
+              '" /></g>';
+          if (bw > 18 || i % 2 === 0)
+            svg +=
+              '<text x="' +
+              (x + bw / 2) +
+              '" y="' +
+              (H - 14) +
+              '" text-anchor="middle">' +
+              +q.k.slice(8) +
+              "</text>";
+          if (q.v != null) {
+            xs.push(q.v);
+            ys.push(q.st);
+          }
+        });
+        svg +=
+          '<polyline class="ea-st-line" points="' +
+          pts
+            .map(function (q, i) {
+              return (
+                (L + i * bw + bw / 2).toFixed(1) + "," + YS(q.st).toFixed(1)
+              );
+            })
+            .join(" ") +
+          '" />';
+        pts.forEach(function (q, i) {
+          svg +=
+            '<circle class="ea-st-dot" cx="' +
+            (L + i * bw + bw / 2).toFixed(1) +
+            '" cy="' +
+            YS(q.st).toFixed(1) +
+            '" r="3"><title>' +
+            frDay(q.k) +
+            " : " +
+            fmtHM(q.st * 36e5) +
+            " d'arrêts</title></circle>";
+        });
+        svg +=
+          '<text x="' +
+          L +
+          '" y="12">' +
+          esc(eaUnit(n)) +
+          '</text><text class="ea-st-t" x="' +
+          (W - R + 6) +
+          '" y="12">arrêts</text></svg>';
+        $("eaChartTitle").textContent =
+          n +
+          " · " +
+          MONTHS[+m.slice(5) - 1] +
+          " " +
+          m.slice(0, 4) +
+          " (par journée)";
+        $("eaChart").innerHTML =
+          svg +
+          '<div class="ch-legend"><span><i class="ch-k ea-k-bar"></i>' +
+          esc(n) +
+          '</span><span><i class="ch-k ea-k-st"></i>Temps d\'arrêt de production de la journée (axe de droite)</span></div>';
+      } else {
+        var days = span === "day" ? 1 : 7,
+          k0 = rotAddDays(k, -(days - 1)),
+          p0 = k0.split("-"),
+          A = new Date(+p0[0], +p0[1] - 1, +p0[2], DAY_START_HOUR).getTime(),
+          B = A + days * 864e5,
+          hours = [];
+        for (var t = A + 36e5; t <= B; t += 36e5) {
+          var dd = new Date(t),
+            v = eaHourly(n, dd),
+            sm = 0;
+          eaStopsIn(t - 36e5, t).forEach(function (s) {
+            sm += Math.min(s.end, t) - Math.max(s.start, t - 36e5);
+          });
+          hours.push({ t: t, v: v, st: sm / 6e4 });
+          if (v != null) {
+            xs.push(v);
+            ys.push(sm / 6e4);
+          }
+        }
+        var hv = hours
+            .filter(function (q) {
+              return q.v != null;
+            })
+            .map(function (q) {
+              return q.v;
+            }),
+          hmx = Math.max.apply(null, hv.concat([0])),
+          hmn =
+            eaKind(n) === "mean" ? Math.min.apply(null, hv.concat([hmx])) : 0,
+          pad0 = (hmx - hmn) * 0.08 || 1,
+          top = hmx + pad0,
+          bot = eaKind(n) === "mean" ? hmn - pad0 : 0,
+          X = function (tt) {
+            return L + ((tt - A) / (B - A)) * cw;
+          },
+          Yh = function (vv) {
+            return T0 + ch - ((vv - bot) / (top - bot || 1)) * ch;
+          };
+        svg =
+          '<svg class="chart ea-svg" viewBox="0 0 ' +
+          W +
+          " " +
+          H +
+          '" role="img" aria-label="Évolution horaire">';
+        eaStopsIn(A, B).forEach(function (s) {
+          var x1 = X(Math.max(A, s.start)),
+            x2 = X(Math.min(B, s.end));
+          svg +=
+            "<g><title>Arrêt " +
+            fmtDate(s.start).slice(0, 16) +
+            " → " +
+            fmtDate(s.end).slice(11, 16) +
+            " · " +
+            esc(codeLabel("fer", s.fer)) +
+            " · " +
+            esc(codeLabel("macc", s.macc)) +
+            (s.detail ? " · " + esc(s.detail) : "") +
+            "</title>" +
+            '<rect class="ea-stop" x="' +
+            x1 +
+            '" y="' +
+            T0 +
+            '" width="' +
+            Math.max(1.5, x2 - x1) +
+            '" height="' +
+            ch +
+            '" /></g>';
+        });
+        for (g = 0; g <= 4; g++) {
+          var gy = bot + ((top - bot) * g) / 4;
+          svg +=
+            '<line class="grid" x1="' +
+            L +
+            '" x2="' +
+            (W - R) +
+            '" y1="' +
+            Yh(gy) +
+            '" y2="' +
+            Yh(gy) +
+            '" /><text x="' +
+            (L - 6) +
+            '" y="' +
+            (Yh(gy) + 4) +
+            '" text-anchor="end">' +
+            fmtNum(gy, Math.abs(top) < 20 ? 1 : 0) +
+            "</text>";
+        }
+        var stepH = days === 1 ? 2 : 12;
+        for (t = A; t <= B; t += stepH * 36e5) {
+          var dt = new Date(t);
+          svg +=
+            '<line class="grid" x1="' +
+            X(t) +
+            '" x2="' +
+            X(t) +
+            '" y1="' +
+            T0 +
+            '" y2="' +
+            (T0 + ch) +
+            '" /><text x="' +
+            X(t) +
+            '" y="' +
+            (H - 14) +
+            '" text-anchor="middle">' +
+            (days === 1
+              ? pad(dt.getHours()) + "h"
+              : dt.getHours() === DAY_START_HOUR
+                ? pad(dt.getDate()) + "/" + pad(dt.getMonth() + 1)
+                : pad(dt.getHours()) + "h") +
+            "</text>";
+        }
+        var seg = [],
+          line = "";
+        hours.forEach(function (q) {
+          if (q.v == null) {
+            if (seg.length)
+              line +=
+                '<polyline class="ea-line" points="' + seg.join(" ") + '" />';
+            seg = [];
+            return;
+          }
+          seg.push(X(q.t - 18e5).toFixed(1) + "," + Yh(q.v).toFixed(1));
+        });
+        if (seg.length)
+          line += '<polyline class="ea-line" points="' + seg.join(" ") + '" />';
+        svg += line;
+        hours.forEach(function (q) {
+          if (q.v == null) return;
+          var dt2 = new Date(q.t);
+          svg +=
+            '<circle class="ea-dot' +
+            (q.st > 0 ? " stop" : "") +
+            '" cx="' +
+            X(q.t - 18e5).toFixed(1) +
+            '" cy="' +
+            Yh(q.v).toFixed(1) +
+            '" r="' +
+            (days === 1 ? 3.5 : 2.2) +
+            '"><title>' +
+            frDay(rotKey(dt2)) +
+            " " +
+            pad((dt2.getHours() + 23) % 24) +
+            "h-" +
+            pad(dt2.getHours()) +
+            "h : " +
+            eaFmt(n, q.v) +
+            (q.st > 0 ? " · " + Math.round(q.st) + " min d'arrêt" : "") +
+            "</title></circle>";
+        });
+        svg +=
+          '<text x="' +
+          L +
+          '" y="12">' +
+          esc(
+            eaUnit(n) ? eaUnit(n) + (eaKind(n) === "mean" ? "" : " / h") : "",
+          ) +
+          "</text></svg>";
+        $("eaChartTitle").textContent =
+          n +
+          " · " +
+          (days === 1
+            ? "journée du " + frDay(k)
+            : "du " + frDay(k0) + " au " + frDay(k)) +
+          " (horaire)";
+        $("eaChart").innerHTML =
+          svg +
+          '<div class="ch-legend"><span><i class="ch-k ea-k-bar"></i>' +
+          esc(n) +
+          (eaKind(n) === "cumul" ? " (volume de chaque heure)" : "") +
+          '</span><span><i class="ch-k ea-k-dotstop"></i>Heure avec arrêt</span><span><i class="ch-k four"></i>Arrêt de production (survol : code et machine)</span></div>';
+      }
+      var r = eaPearson(xs, ys);
+      $("eaCorr").innerHTML =
+        r == null
+          ? ""
+          : "Lien avec les arrêts" +
+            (span === "month" ? " (par journée)" : " (par heure)") +
+            " : coefficient de corrélation <strong>r = " +
+            r.toFixed(2).replace(".", ",") +
+            "</strong> sur " +
+            xs.length +
+            " points — " +
+            (Math.abs(r) < 0.2
+              ? "pas de lien visible"
+              : (Math.abs(r) < 0.5
+                  ? "lien faible"
+                  : Math.abs(r) < 0.7
+                    ? "lien moyen"
+                    : "lien fort") +
+                (r > 0
+                  ? " : la mesure augmente quand les arrêts augmentent"
+                  : " : la mesure baisse quand les arrêts augmentent")) +
+            ".";
+    }
+    $("eaTiles").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-ea-sel]");
+      if (!b) return;
+      ui.eaSel = b.dataset.eaSel;
+      renderEau();
+    });
+    document.querySelectorAll("[data-ea-span]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        ui.eaSpan = b.dataset.eaSpan;
+        renderEauChart();
+      });
+    });
+    $("eaDay").addEventListener("change", function () {
+      if (this.value) ui.eaDay = this.value;
+      renderEau();
+    });
+    $("eaPrev").addEventListener("click", function () {
+      ui.eaDay = rotAddDays(eaDayKey(), -1);
+      renderEau();
+    });
+    $("eaNext").addEventListener("click", function () {
+      ui.eaDay = rotAddDays(eaDayKey(), 1);
+      renderEau();
+    });
+    $("eaLast").addEventListener("click", function () {
+      ui.eaDay = null;
+      renderEau();
+    });
+    $("eaFile").addEventListener("change", function () {
+      if (this.files && this.files.length)
+        eaImport(Array.prototype.slice.call(this.files));
+      this.value = "";
+    });
+    $("eaDrop").addEventListener("dragover", function (e) {
+      e.preventDefault();
+      this.classList.add("over");
+    });
+    $("eaDrop").addEventListener("dragleave", function () {
+      this.classList.remove("over");
+    });
+    $("eaDrop").addEventListener("drop", function (e) {
+      e.preventDefault();
+      this.classList.remove("over");
+      var fs = e.dataTransfer && e.dataTransfer.files;
+      if (fs && fs.length) eaImport(Array.prototype.slice.call(fs));
+    });
+    $("eaDrop").addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        $("eaFile").click();
+      }
+    });
+
     var HOME_MENU = [
       [
         "Saisie",
@@ -20246,6 +21143,10 @@
           [
             "etiquette",
             "Statistiques robot ALPA (copier-coller), % étiquette par journée",
+          ],
+          [
+            "eau",
+            "Consommations et rejets d'eau du jour, évolution croisée avec les arrêts",
           ],
           [
             "pc10",
@@ -20298,6 +21199,7 @@
       soudeuse: "Daguenet",
       etiquette: "Daguenet",
       pc10: "Desobry",
+      eau: "Desobry",
     };
     function renderHome() {
       $("homeMenu").innerHTML = HOME_MENU.map(function (g) {
@@ -21644,6 +22546,11 @@
       db.doc("config/energy").onSnapshot(function (snap) {
         var d = snap.exists ? snap.data() : null;
         energy = (d && d.items) || {};
+        refresh();
+      }, onErr);
+      db.doc("config/eau").onSnapshot(function (snap) {
+        var d = snap.exists ? snap.data() : null;
+        eau = (d && d.items) || {};
         refresh();
       }, onErr);
       db.doc("config/etiq").onSnapshot(function (snap) {
