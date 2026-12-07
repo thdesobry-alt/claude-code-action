@@ -2719,7 +2719,10 @@
         style="justify-content: space-between; align-items: center"
       >
         <h2 class="cr-h">2. Qualité, environnement</h2>
-        <button class="btn primary" id="crChauffe">Chauffe billettes</button>
+        <div class="row">
+          <button class="btn primary" id="crChauffe">Chauffe billettes</button>
+          <button class="btn primary" id="crEau">STATION D'EAU</button>
+        </div>
       </div>
       <div id="crQE"></div>
     </div>
@@ -3352,6 +3355,9 @@
           <p class="hint" id="eaSub"></p>
         </div>
         <div class="row">
+          <button class="btn primary" id="eaBackCr" hidden>
+            ← Retour au CR journalier
+          </button>
           <button class="btn" id="eaPrev" aria-label="Journée précédente">
             ◀
           </button>
@@ -6818,6 +6824,7 @@
         !canEquipes();
       document.querySelector('nav.tabs [data-tab="pc10"]').hidden = !isAdmin();
       document.querySelector('nav.tabs [data-tab="eau"]').hidden = !isAdmin();
+      $("crEau").hidden = !isAdmin(); // la station d'eau est réservée à l'Admin
       // Soudeuse et Étiquette : Admin et Daguenet
       document.querySelector('nav.tabs [data-tab="soudeuse"]').hidden = !(
         isAdmin() || hasExtra("soudeuse")
@@ -16532,6 +16539,18 @@
       window.scrollTo(0, 0);
     });
     // accès depuis le CR journalier : chauffe des billettes de la journée affichée, puis retour au CR
+    // accès depuis le CR journalier : station d'eau de la journée affichée, puis retour au CR
+    $("crEau").addEventListener("click", function () {
+      ui.eaDay = crRange().key;
+      ui.eaFromCr = true;
+      setTab("eau");
+      window.scrollTo(0, 0);
+    });
+    $("eaBackCr").addEventListener("click", function () {
+      ui.eaFromCr = false;
+      setTab("cr");
+      window.scrollTo(0, 0);
+    });
     $("crChauffe").addEventListener("click", function () {
       ui.caDay = crRange().key;
       ui.caFromCr = true;
@@ -20574,6 +20593,7 @@
         names = eaSeries(),
         ae = document.activeElement;
       $("eaDrop").hidden = !isAdmin();
+      $("eaBackCr").hidden = !ui.eaFromCr;
       if (!(ae && ae.id === "eaDay")) $("eaDay").value = k;
       if (!names.length) {
         $("eaSub").textContent =
@@ -20589,7 +20609,8 @@
           names.filter(function (n) {
             var D = eaDay(n, k);
             return D && D.v > 0 && eaKind(n) !== "mean";
-          })[0] || names[0];
+          })[0] ||
+          names[0];
       var prev = rotAddDays(k, -1),
         anyPartial = false,
         groups = {};
@@ -20818,35 +20839,41 @@
             ys.push(q.st);
           }
         });
-        if (lk) svg +=
-          '<polyline class="ea-st-line" points="' +
-          pts
-            .map(function (q, i) {
-              return (
-                (L + i * bw + bw / 2).toFixed(1) + "," + YS(q.st).toFixed(1)
-              );
-            })
-            .join(" ") +
-          '" />';
-        if (lk) pts.forEach(function (q, i) {
+        if (lk)
           svg +=
-            '<circle class="ea-st-dot" cx="' +
-            (L + i * bw + bw / 2).toFixed(1) +
-            '" cy="' +
-            YS(q.st).toFixed(1) +
-            '" r="3"><title>' +
-            frDay(q.k) +
-            " : " +
-            fmtHM(q.st * 36e5) +
-            " d'arrêts</title></circle>";
-        });
+            '<polyline class="ea-st-line" points="' +
+            pts
+              .map(function (q, i) {
+                return (
+                  (L + i * bw + bw / 2).toFixed(1) + "," + YS(q.st).toFixed(1)
+                );
+              })
+              .join(" ") +
+            '" />';
+        if (lk)
+          pts.forEach(function (q, i) {
+            svg +=
+              '<circle class="ea-st-dot" cx="' +
+              (L + i * bw + bw / 2).toFixed(1) +
+              '" cy="' +
+              YS(q.st).toFixed(1) +
+              '" r="3"><title>' +
+              frDay(q.k) +
+              " : " +
+              fmtHM(q.st * 36e5) +
+              " d'arrêts</title></circle>";
+          });
         svg +=
           '<text x="' +
           L +
           '" y="12">' +
           esc(eaUnit(n)) +
           "</text>" +
-          (lk ? '<text class="ea-st-t" x="' + (W - R + 6) + '" y="12">arrêts</text>' : "") +
+          (lk
+            ? '<text class="ea-st-t" x="' +
+              (W - R + 6) +
+              '" y="12">arrêts</text>'
+            : "") +
           "</svg>";
         $("eaChartTitle").textContent =
           n +
@@ -20860,7 +20887,9 @@
           '<div class="ch-legend"><span><i class="ch-k ea-k-bar"></i>' +
           esc(n) +
           "</span>" +
-          (lk ? '<span><i class="ch-k ea-k-st"></i>Temps d\'arrêt de production de la journée (axe de droite)</span>' : "") +
+          (lk
+            ? '<span><i class="ch-k ea-k-st"></i>Temps d\'arrêt de production de la journée (axe de droite)</span>'
+            : "") +
           "</div>";
       } else {
         var days = span === "day" ? 1 : 7,
@@ -21033,7 +21062,9 @@
           esc(n) +
           (eaKind(n) === "cumul" ? " (volume de chaque heure)" : "") +
           "</span>" +
-          (lk ? '<span><i class="ch-k ea-k-dotstop"></i>Heure avec arrêt</span><span><i class="ch-k four"></i>Arrêt de production (survol : code et machine)</span>' : "") +
+          (lk
+            ? '<span><i class="ch-k ea-k-dotstop"></i>Heure avec arrêt</span><span><i class="ch-k four"></i>Arrêt de production (survol : code et machine)</span>'
+            : "") +
           "</div>";
       }
       var r = lk ? eaPearson(xs, ys) : null;
@@ -21364,6 +21395,7 @@
     $("btnHome").addEventListener("click", function () {
       ui.fpFromCr = false;
       ui.caFromCr = false;
+      ui.eaFromCr = false;
       setTab("home");
       window.scrollTo(0, 0);
     });
