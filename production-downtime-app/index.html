@@ -4149,10 +4149,10 @@
     // accès complémentaires de profils Utilisateur nominatifs : menus ouverts en plus et mis en avant
     var EXTRA_PROFILES = {
       zaino: {
-        label: "Énergie",
-        open: ["energie", "nc"],
-        highlight: ["energie", "nc"],
-        msg: "Énergie et Non conformes",
+        label: "Énergie · Station d'eau",
+        open: ["energie", "nc", "eau"],
+        highlight: ["energie", "nc", "eau"],
+        msg: "Énergie, Non conformes et Station d'eau",
       },
       daguenet: {
         label: "Saisie · Programme · Production · Fardeaux · Chauffe",
@@ -6823,8 +6823,9 @@
       document.querySelector('nav.tabs [data-tab="equipes"]').hidden =
         !canEquipes();
       document.querySelector('nav.tabs [data-tab="pc10"]').hidden = !isAdmin();
-      document.querySelector('nav.tabs [data-tab="eau"]').hidden = !isAdmin();
-      $("crEau").hidden = !isAdmin(); // la station d'eau est réservée à l'Admin
+      // station d'eau : Admin et Zaino (pilote)
+      document.querySelector('nav.tabs [data-tab="eau"]').hidden = !canEau();
+      $("crEau").hidden = !canEau();
       // Soudeuse et Étiquette : Admin et Daguenet
       document.querySelector('nav.tabs [data-tab="soudeuse"]').hidden = !(
         isAdmin() || hasExtra("soudeuse")
@@ -14945,7 +14946,7 @@
           ((ui.tab === "rotation" || ui.tab === "equipes") && !canEquipes()) ||
           (ui.tab === "soudeuse" && !hasExtra("soudeuse")) ||
           ui.tab === "pc10" ||
-          ui.tab === "eau" ||
+          (ui.tab === "eau" && !canEau()) ||
           (ui.tab === "etiquette" && !hasExtra("etiquette")) ||
           ui.tab === "kpi" ||
           ui.tab === "couts" ||
@@ -20390,6 +20391,9 @@
     // horodatage h = mesure de l'heure écoulée (h-1 → h) ; journée de production D = relevés de D 9h à D+1 8h.
     // Types : « cumul » (compteur journalier remis à zéro à 9h : total = relevé de 8h), « moyenne » (pH, température),
     // « somme » (volumes horaires).
+    function canEau() {
+      return isAdmin() || hasExtra("eau");
+    }
     function eaKind(name) {
       return /cumul/i.test(name)
         ? "cumul"
@@ -20503,7 +20507,7 @@
     }
     // ---- import ----
     async function eaImport(files) {
-      if (!isAdmin()) return;
+      if (!canEau()) return;
       var total = 0,
         names = {},
         months = {};
@@ -20592,7 +20596,7 @@
       var k = eaDayKey(),
         names = eaSeries(),
         ae = document.activeElement;
-      $("eaDrop").hidden = !isAdmin();
+      $("eaDrop").hidden = !canEau();
       $("eaBackCr").hidden = !ui.eaFromCr;
       if (!(ae && ae.id === "eaDay")) $("eaDay").value = k;
       if (!names.length) {
@@ -21245,7 +21249,7 @@
       soudeuse: "Daguenet",
       etiquette: "Daguenet",
       pc10: "Desobry",
-      eau: "Desobry",
+      eau: "Zaino",
     };
     function renderHome() {
       $("homeMenu").innerHTML = HOME_MENU.map(function (g) {
