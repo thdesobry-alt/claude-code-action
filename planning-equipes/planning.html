@@ -1439,6 +1439,13 @@
     width: 28px;
     height: 22px;
   }
+  .preview td.cutover {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .nextcy {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
   .preview td .c.c-R::after {
     content: "·";
   }
@@ -2627,9 +2634,25 @@
     /* ---------- Calcul du planning ---------- */
     let memo = new Map();
     const agentById = (id) => S.agents.find((a) => a.id === id);
+    // Cycle en vigueur à une date : le cycle de base, ou le dernier nouveau cycle programmé
+    // dont la date de début est passée (cycle.periodes : [{from, pattern, ref, offsets}]).
+    function cycleAt(ds, cy = S.cycle) {
+      let c = cy;
+      for (const p of cy.periodes || [])
+        if (p && p.from && p.from <= ds && (c === cy || p.from >= c.from))
+          c = p;
+      return c;
+    }
+    const patCode = (c, team, ds) =>
+      c.pattern[
+        mod(
+          dnum(ds) - dnum(c.ref) - (Number(c.offsets?.[team]) || 0),
+          c.pattern.length || 1,
+        )
+      ] || "R";
     function cycleCode(team, ds) {
       if (team === POOL) return "R";
-      const c = S.cycle,
+      const c = cycleAt(ds),
         n = c.pattern.length || 1;
       return (
         c.pattern[
@@ -3427,7 +3450,7 @@
                 ? viewPoly()
                 : S.tab === "cal"
                   ? viewCal()
-                  : viewCycle();
+                  : `<div style="display:flex;flex-direction:column;gap:16px">${viewCycle()}${viewNextCycle()}</div>`;
       if (scroll && $(".gridwrap")) {
         $(".gridwrap").scrollLeft = scroll.l;
         $(".gridwrap").scrollTop = scroll.t;
@@ -3854,6 +3877,96 @@
   </div>`;
     }
 
+    // Programmation d'un nouveau cycle à partir d'une date.
+    const PRESETS = [
+      ["RJJJRRRRRRRNNNRRRRJJJRNNNRRR", "Cycle 28 j (lundi au dimanche)"],
+      ["JJNNRRRR", "2 J · 2 N · 4 R (8 j)"],
+      ["JJJNNNRRRRRR", "3 J · 3 N · 6 R (12 j)"],
+      ["JNRR", "1 J · 1 N · 2 R (4 j)"],
+    ];
+    function nextMonday() {
+      return addDays(mondayOf(todayStr()), 7);
+    }
+    function viewNextCycle() {
+      const ro = S.canWrite ? "" : "disabled";
+      const pers = [...(S.cycle.periodes || [])].sort((a, b) =>
+        a.from.localeCompare(b.from),
+      );
+      const d = S.nextDraft;
+      const list = pers.length
+        ? `<div class="tablewrap"><table class="list"><thead><tr><th>À partir du</th><th>Motif</th><th>Décalages</th><th></th></tr></thead><tbody>${pers
+            .map(
+              (p) =>
+                `<tr><td><b>${fmtLong(p.from)}</b></td><td><span class="mono">${p.pattern.length} j · ${p.pattern.filter((c) => c === "J").length} J · ${p.pattern.filter((c) => c === "N").length} N</span></td><td class="mono">${TEAMS.map((t) => `${t} ${p.offsets?.[t] ?? 0}`).join(" · ")}</td><td>${
+                  S.canWrite
+                    ? `<button class="btn sm" data-act="nedit" data-from="${p.from}">Modifier</button> ${
+                        S.nDelAsk === p.from
+                          ? `<span class="confirm">Supprimer ?<button class="btn sm danger" data-act="ndelyes" data-from="${p.from}">Oui</button><button class="btn sm" data-act="ndelno">Non</button></span>`
+                          : `<button class="btn sm ghost danger" data-act="ndel" data-from="${p.from}">Supprimer</button>`
+                      }`
+                    : ""
+                }</td></tr>`,
+            )
+            .join("")}</tbody></table></div>`
+        : `<p class="muted">Aucun changement de cycle programmé : le cycle ci-dessus s'applique à toutes les dates.</p>`;
+      let editor = "";
+      if (d) {
+        const n = d.pattern.length;
+        const start = addDays(mondayOf(d.from), -7);
+        const pdays = Array.from({ length: 28 }, (_, i) => addDays(start, i));
+        const cy = {
+          ...S.cycle,
+          periodes: [
+            ...(S.cycle.periodes || []).filter((p) => p.from !== d.editFrom),
+            d,
+          ],
+        };
+        const code = (t, ds) => patCode(cycleAt(ds, cy), t, ds);
+        const badDays = pdays
+          .filter((ds) => ds >= d.from)
+          .filter((ds) => {
+            const cs = TEAMS.map((t) => code(t, ds));
+            return (
+              cs.filter((c) => c === "J").length !== 1 ||
+              cs.filter((c) => c === "N").length !== 1
+            );
+          });
+        editor = `<div class="sec nextcy">
+          <div class="label">${d.editFrom ? "Modifier le cycle programmé" : "Programmer un nouveau cycle"}</div>
+          <div class="range"><label>Nouveau cycle à partir du<input type="date" id="ncy-from" value="${d.from}" ${ro}></label>
+            <label>1er jour du motif pour l'équipe A<input type="date" id="ncy-ref" value="${d.ref}" ${ro}></label></div>
+          <div class="label">Motif (cliquez une case pour changer J → N → R)</div>
+          <div class="pattern">${d.pattern.map((c, i) => `<button class="c c-${c}" data-act="npat" data-i="${i}" ${ro}>${c === "R" ? "" : c}</button>`).join("")}
+            <button class="btn sm" data-act="npatadd">+ jour</button><button class="btn sm" data-act="npatdel" ${n <= 1 ? "disabled" : ""}>− jour</button></div>
+          <div class="choices"><span class="note">Modèles :</span>${PRESETS.map(([pp, lab]) => `<button class="btn sm" data-act="npreset" data-p="${pp}">${lab}</button>`).join("")}</div>
+          <div class="range">${TEAMS.map((t) => `<label>Décalage ${t}<input type="number" id="ncy-off-${t}" data-team="${t}" value="${d.offsets[t] ?? 0}" min="0" max="${n - 1}" style="width:72px" ${ro}></label>`).join("")}</div>
+          <div class="label">Aperçu autour du changement (la colonne marquée est le premier jour du nouveau cycle)</div>
+          <div class="tablewrap"><table class="preview">
+            <thead><tr><th></th>${pdays.map((ds) => `<th style="text-align:center${ds === d.from ? ";color:var(--accent)" : ""}">${DOW[dow(ds)]}<br>${Number(ds.slice(8))}</th>`).join("")}</tr></thead>
+            <tbody>${TEAMS.map(
+              (t) =>
+                `<tr><th>Éq. ${t}</th>${pdays
+                  .map((ds) => {
+                    const c = code(t, ds);
+                    return `<td${ds === d.from ? ' class="cutover"' : ""}${ds < d.from ? ' style="opacity:.45"' : ""}><span class="c c-${c}">${c === "R" ? "" : c}</span></td>`;
+                  })
+                  .join("")}</tr>`,
+            ).join("")}</tbody>
+          </table></div>
+          <p class="note" style="color:${badDays.length ? "var(--bad)" : "var(--good)"}">${badDays.length ? `Dans les 3 premières semaines du nouveau cycle, ${badDays.length} jour(s) n'ont pas exactement une équipe de jour et une équipe de nuit (${[...new Set(badDays.map((x) => DAYS_LONG[dow(x)] + "s"))].join(", ")}).` : "Chaque jour du nouveau cycle a une équipe de jour et une équipe de nuit."} Les jours grisés suivent l'ancien cycle.</p>
+          <div class="choices"><button class="btn primary" data-act="nsave">${d.editFrom ? "Enregistrer les modifications" : `Programmer ce cycle à partir du ${fmtShort(d.from)}`}</button><button class="btn" data-act="ncancel">Annuler</button></div>
+        </div>`;
+      }
+      return `<div class="panel">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+          <h2>Changement de cycle programmé</h2>
+          ${S.canWrite && !d ? `<button class="btn primary" data-act="nnew">Programmer un nouveau cycle…</button>` : ""}
+        </div>
+        <p class="note">Le nouveau cycle s'applique automatiquement à partir de sa date de début ; avant cette date, le planning, les heures et l'historique restent calculés avec l'ancien cycle. Les postes modifiés à la main, congés et remplacements sont conservés.</p>
+        ${list}
+        ${editor}
+      </div>`;
+    }
     function viewCycle() {
       const d = (S.cycleDraft ||= clone(S.cycle));
       const ro = S.canWrite ? "" : "disabled";
@@ -3878,7 +3991,7 @@
       const dirty = JSON.stringify(d) !== JSON.stringify(S.cycle);
       return `<div class="cols">
     <div class="panel">
-      <h2>Cycle de rotation</h2>
+      <h2>Cycle de rotation${(S.cycle.periodes || []).length ? ` <small class="muted" style="font-family:var(--f-body);font-size:13px;font-weight:500">en vigueur jusqu'au ${fmtShort(addDays([...S.cycle.periodes].sort((a, b) => a.from.localeCompare(b.from))[0].from, -1))}</small>` : ""}</h2>
       <div class="sec"><div class="label">Motif répété par chaque équipe (cliquez une case pour changer J → N → R)</div>
         <div class="pattern">${d.pattern.map((c, i) => `<button class="c c-${c}" data-act="pat" data-i="${i}" ${ro}>${c === "R" ? "" : c}</button>`).join("")}
           ${S.canWrite ? `<button class="btn sm" data-act="patadd">+ jour</button><button class="btn sm" data-act="patdel" ${n <= 1 ? "disabled" : ""}>− jour</button>` : ""}</div>
@@ -4565,8 +4678,109 @@
         render();
         return;
       }
+      if (act === "nnew") {
+        const from = nextMonday() < "2027-01-04" ? "2027-01-04" : nextMonday();
+        const pat = [...S.cycle.pattern];
+        const q = pat.length / 4;
+        S.nextDraft = {
+          from,
+          ref: from,
+          pattern: pat,
+          offsets: Object.fromEntries(
+            TEAMS.map((t, i) => [t, Number.isInteger(q) ? q * i : 0]),
+          ),
+        };
+        render();
+        return;
+      }
+      if (act === "nedit") {
+        const p = (S.cycle.periodes || []).find(
+          (x) => x.from === b.dataset.from,
+        );
+        if (p) S.nextDraft = { ...clone(p), editFrom: p.from };
+        render();
+        return;
+      }
+      if (act === "ncancel") {
+        S.nextDraft = null;
+        render();
+        return;
+      }
+      if (act === "ndel") {
+        S.nDelAsk = b.dataset.from;
+        render();
+        return;
+      }
+      if (act === "ndelno") {
+        S.nDelAsk = null;
+        render();
+        return;
+      }
+      if (act === "ndelyes") {
+        S.nDelAsk = null;
+        S.cycle = {
+          ...S.cycle,
+          periodes: (S.cycle.periodes || []).filter(
+            (x) => x.from !== b.dataset.from,
+          ),
+        };
+        if (S.cycleDraft) S.cycleDraft.periodes = clone(S.cycle.periodes);
+        await S.store.set("config/cycle", S.cycle);
+        toast("Changement de cycle supprimé");
+        render();
+        return;
+      }
+      const nd = S.nextDraft;
+      if (nd && act === "npat") {
+        const i = +b.dataset.i;
+        nd.pattern[i] = { J: "N", N: "R", R: "J" }[nd.pattern[i]];
+        render();
+        return;
+      }
+      if (nd && act === "npatadd") {
+        nd.pattern.push("R");
+        render();
+        return;
+      }
+      if (nd && act === "npatdel") {
+        nd.pattern.pop();
+        render();
+        return;
+      }
+      if (nd && act === "npreset") {
+        nd.pattern = b.dataset.p.split("");
+        const q = nd.pattern.length / 4;
+        TEAMS.forEach((t, i) => (nd.offsets[t] = q * i));
+        if (nd.pattern.length % 7 === 0) nd.ref = mondayOf(nd.from);
+        render();
+        return;
+      }
+      if (nd && act === "nsave") {
+        if (!nd.from) {
+          toast("Indiquez la date de début du nouveau cycle.");
+          return;
+        }
+        const { editFrom, ...per } = clone(nd);
+        const others = (S.cycle.periodes || []).filter(
+          (x) => x.from !== editFrom && x.from !== per.from,
+        );
+        S.cycle = {
+          ...S.cycle,
+          periodes: [...others, per].sort((a, b2) =>
+            a.from.localeCompare(b2.from),
+          ),
+        };
+        if (S.cycleDraft) S.cycleDraft.periodes = clone(S.cycle.periodes);
+        S.nextDraft = null;
+        await S.store.set("config/cycle", S.cycle);
+        toast(
+          `Nouveau cycle programmé à partir du ${fmtShort(per.from)}/${per.from.slice(0, 4)}`,
+        );
+        render();
+        return;
+      }
       if (act === "cysave") {
-        S.cycle = clone(d);
+        S.cycle = { ...clone(d), periodes: clone(S.cycle.periodes || []) };
         S.cycleDraft = null;
         await S.store.set("config/cycle", S.cycle);
         toast("Cycle enregistré");
@@ -4604,6 +4818,20 @@
       }
       if (el.id === "ab-to" && S.drawer) S.drawer.to = el.value;
       if (el.id === "ab-only" && S.drawer) S.drawer.onlyWork = el.checked;
+      if (S.nextDraft && /^ncy-/.test(el.id)) {
+        const nd = S.nextDraft;
+        if (el.id === "ncy-from" && el.value) {
+          if (nd.ref === nd.from) nd.ref = el.value;
+          nd.from = el.value;
+        } else if (el.id === "ncy-ref" && el.value) nd.ref = el.value;
+        else if (el.id.startsWith("ncy-off-"))
+          nd.offsets[el.dataset.team] = Math.max(
+            0,
+            parseInt(el.value, 10) || 0,
+          );
+        render();
+        return;
+      }
       const d = S.cycleDraft;
       if (!d) return;
       if (el.id === "cy-ref" && el.value) d.ref = el.value;
