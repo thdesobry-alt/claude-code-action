@@ -1919,6 +1919,56 @@
   .chart .sd-bar.bad {
     fill: var(--danger);
   }
+  .ge-box {
+    min-width: 640px;
+  }
+  .ge-box svg.sd-svg {
+    max-width: none;
+  }
+  svg.chart text {
+    fill: var(--muted);
+  }
+  .chart text.ge-v {
+    fill: var(--fg);
+    font-size: 10px;
+    paint-order: stroke;
+    stroke: var(--surface);
+    stroke-width: 3px;
+  }
+  .chart .ge-l {
+    stroke-width: 1.6;
+    stroke-dasharray: 6 4;
+  }
+  .chart .ge-l.obj {
+    stroke: var(--ok);
+  }
+  .chart .ge-l.seuil {
+    stroke: var(--accent);
+  }
+  .chart .ge-l.lim {
+    stroke: var(--danger);
+  }
+  .chart .ge-main {
+    fill: var(--bar-soft);
+    stroke: var(--bar);
+    stroke-width: 1;
+  }
+  .ch-k.ge-k {
+    border-radius: 0;
+  }
+  .ch-k.ge-k.ok {
+    background: var(--ok);
+  }
+  .ch-k.ge-k.warn {
+    background: var(--accent);
+  }
+  .ch-k.ge-k.bad {
+    background: var(--danger);
+  }
+  .ch-k.ge-k.main {
+    background: var(--bar-soft);
+    border: 1px solid var(--bar);
+  }
   svg.fd-svg {
     max-width: 1000px;
   }
@@ -2237,7 +2287,15 @@
       Programme de laminage
     </button>
     <button role="tab" data-tab="prod" aria-selected="false">Production</button>
-    <button role="tab" data-tab="energie" aria-selected="false">Énergie</button>
+    <button role="tab" data-tab="energie" aria-selected="false">
+      Saisie énergie
+    </button>
+    <button role="tab" data-tab="gazelec" aria-selected="false">
+      Gaz et Électricité
+    </button>
+    <button role="tab" data-tab="eausaisie" aria-selected="false">
+      Saisie station d'eau
+    </button>
     <button role="tab" data-tab="fsaisie" aria-selected="false">
       Saisie des fardeaux
     </button>
@@ -2284,7 +2342,10 @@
     <button role="tab" data-tab="actview" aria-selected="false">Actions</button>
     <button role="tab" data-tab="rex" aria-selected="false">REX</button>
     <button role="tab" data-tab="nc" aria-selected="false">
-      Non conformes
+      Saisie des non conformes
+    </button>
+    <button role="tab" data-tab="ncstat" aria-selected="false">
+      Analyse des non conformes
     </button>
     <button role="tab" data-tab="secu" aria-selected="false">Sécurité</button>
     <button role="tab" data-tab="couts" aria-selected="false">
@@ -2765,12 +2826,12 @@
     <div class="panel stack">
       <div class="row" style="justify-content: space-between">
         <div>
-          <h2>Énergie</h2>
+          <h2>Saisie énergie</h2>
           <p class="hint">
             Une ligne par journée de production (8h à 8h le lendemain). Les
-            ratios par tonne utilisent la production saisie dans l'onglet
-            Production. Les objectifs se règlent dans le menu
-            <a href="#" data-go-tab="kpi">KPI - Objectifs</a>.
+            ratios par tonne utilisent la production saisie dans le menu
+            Production. Les graphiques et les seuils sont dans Analyse › Énergie
+            › Gaz et Électricité.
           </p>
         </div>
         <div class="row">
@@ -2785,7 +2846,6 @@
           <button class="btn" id="enCopy">Copier pour Excel</button>
         </div>
       </div>
-      <div class="kpis" id="enKpis"></div>
       <details>
         <summary class="muted">
           Coller plusieurs jours depuis Excel (date, gaz production, élec
@@ -3300,6 +3360,94 @@
     </div>
   </section>
 
+  <section data-panel="gazelec" class="stack" hidden>
+    <div class="panel stack">
+      <div
+        class="row"
+        style="justify-content: space-between; align-items: flex-end"
+      >
+        <div>
+          <h2>Gaz et Électricité</h2>
+          <p class="hint" id="geSub"></p>
+        </div>
+        <div class="row">
+          <div class="seg" role="group" aria-label="Période">
+            <button type="button" data-ge-span="month" aria-pressed="true">
+              Mois (par jour)
+            </button>
+            <button type="button" data-ge-span="year" aria-pressed="false">
+              Année (par mois)
+            </button>
+          </div>
+          <button class="btn" id="gePrev" aria-label="Période précédente">
+            ◀
+          </button>
+          <strong
+            id="geTitle"
+            style="min-width: 140px; text-align: center"
+          ></strong>
+          <button class="btn" id="geNext" aria-label="Période suivante">
+            ▶
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="panel stack" id="geGaz"></div>
+    <div class="panel stack" id="geElec"></div>
+    <div class="panel stack">
+      <div class="row" style="justify-content: space-between">
+        <h2 class="cr-h">Détail</h2>
+        <button class="btn" id="geCopy">Copier pour Excel</button>
+      </div>
+      <div class="scroll" id="geTable"></div>
+    </div>
+  </section>
+
+  <section data-panel="eausaisie" class="stack" hidden>
+    <div class="panel stack">
+      <div>
+        <h2>Saisie station d'eau</h2>
+        <p class="hint">
+          Déposez les exports Excel de la station d'eau. Les courbes et les
+          rejets sont dans Analyse › Énergie › Station d'eau.
+        </p>
+      </div>
+      <label class="fd-drop" id="eaDrop" tabindex="0">
+        <input
+          type="file"
+          id="eaFile"
+          accept=".xls,.xlsx,.csv,.txt"
+          multiple
+          hidden
+        />
+        <strong
+          >Glisser ici les exports de la station d'eau (conso, rejet
+          horaire…)</strong
+        >
+        <span class="muted"
+          >ou cliquer pour les choisir · plusieurs fichiers possibles · les
+          heures déjà connues sont remplacées</span
+        >
+      </label>
+    </div>
+    <div class="panel stack">
+      <div class="row" style="justify-content: space-between">
+        <h2 class="cr-h">Relevés enregistrés</h2>
+        <div class="row">
+          <button class="btn" id="esPrev" aria-label="Mois précédent">
+            ◀
+          </button>
+          <strong
+            id="esMonth"
+            style="min-width: 140px; text-align: center"
+          ></strong>
+          <button class="btn" id="esNext" aria-label="Mois suivant">▶</button>
+        </div>
+      </div>
+      <div class="scroll" id="esTable"></div>
+    </div>
+  </section>
+
   <section data-panel="eau" class="stack" hidden>
     <div class="panel stack">
       <div
@@ -3327,23 +3475,6 @@
         </div>
       </div>
       <div id="eaTiles"></div>
-      <label class="fd-drop" id="eaDrop" tabindex="0">
-        <input
-          type="file"
-          id="eaFile"
-          accept=".xls,.xlsx,.csv,.txt"
-          multiple
-          hidden
-        />
-        <strong
-          >Glisser ici les exports de la station d'eau (conso, rejet
-          horaire…)</strong
-        >
-        <span class="muted"
-          >ou cliquer pour les choisir · plusieurs fichiers possibles · les
-          heures déjà connues sont remplacées</span
-        >
-      </label>
     </div>
     <div class="panel stack">
       <div
@@ -3513,10 +3644,11 @@
     <div class="panel stack">
       <div class="row" style="justify-content: space-between">
         <div>
-          <h2>Non conformes</h2>
+          <h2>Saisie des non conformes</h2>
           <p class="hint">
             Un fardeau par ligne. Glissez la fiche de non-conformité (PDF) sur
-            la ligne pour la consulter ensuite.
+            la ligne pour la consulter ensuite. Les statistiques sont dans
+            Analyse › Process › Non conformes.
           </p>
         </div>
         <div class="row">
@@ -3586,13 +3718,23 @@
       </details>
       <div class="scroll" id="ncTable"></div>
     </div>
+  </section>
+
+  <section data-panel="ncstat" class="stack" hidden>
     <div class="panel stack">
       <div
         class="row"
         style="justify-content: space-between; align-items: flex-end"
       >
-        <h2>Statistiques</h2>
+        <h2>Analyse des non conformes</h2>
         <div class="row">
+          <button class="btn" id="nsMoPrev" aria-label="Mois précédent">
+            ◀
+          </button>
+          <label class="f">Mois<input type="month" id="nsMonth" /></label>
+          <button class="btn" id="nsMoNext" aria-label="Mois suivant">
+            ▶
+          </button>
           <button class="btn" id="ncWkPrev" aria-label="Semaine précédente">
             ◀
           </button>
@@ -4133,9 +4275,11 @@
       actions: 1,
       nc: 1,
       etiquette: 1,
-      eau: 1,
+      eausaisie: 1,
       kpi: 1,
     };
+    // menus scindés en Saisie / Analyse : un profil enregistré avant la séparation garde l'accès aux deux
+    var MENU_SPLIT = { gazelec: "energie", eausaisie: "eau", ncstat: "nc" };
     var PROF_BASE = {
       viewer: { name: "Lecture seule", kind: "viewer", menus: {} },
       desobry: { name: "Desobry", kind: "admin", menus: {} },
@@ -4180,10 +4324,11 @@
       var b = PROF_BASE[id],
         c = profils[id];
       if ((!b && !c) || (c && c.deleted)) return null;
-      return Object.assign({}, b, c, {
-        id: id,
-        menus: Object.assign({}, MENU_PUBLIC, b && b.menus, c && c.menus),
+      var menus = Object.assign({}, MENU_PUBLIC, b && b.menus, c && c.menus);
+      Object.keys(MENU_SPLIT).forEach(function (t) {
+        if (menus[t] === undefined) menus[t] = menus[MENU_SPLIT[t]] || 0;
       });
+      return Object.assign({}, b, c, { id: id, menus: menus });
     }
     function profAll() {
       return Object.keys(Object.assign({}, PROF_BASE, profils))
@@ -8969,32 +9114,7 @@
         }
       });
       var mg = tg ? gpT / tg : null,
-        me = te ? epT / te : null,
-        ug = enUnit("gaz"),
-        ue = enUnit("elec");
-      $("enKpis").innerHTML =
-        '<div class="kpi"><div class="l">Gaz du mois</div><div class="v">' +
-        fmtNum(sum.gm + sum.gp, 0) +
-        " " +
-        esc(ug) +
-        "</div></div>" +
-        '<div class="kpi"><div class="l">Élec du mois</div><div class="v">' +
-        fmtNum(sum.em + sum.ep, 0) +
-        " " +
-        esc(ue) +
-        "</div></div>" +
-        kpiTile(
-          "gaz",
-          "Gaz production / t (mois)",
-          mg,
-          mg == null ? "—" : fmtNum(mg, 2) + " " + esc(ug) + "/t",
-        ) +
-        kpiTile(
-          "elec",
-          "Élec production / t (mois)",
-          me,
-          me == null ? "—" : fmtNum(me, 2) + " " + esc(ue) + "/t",
-        );
+        me = te ? epT / te : null;
       var wd = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
       function inp(r, f) {
         var v = r.e[f];
@@ -9191,6 +9311,609 @@
         );
       } catch (e) {
         toast("Copie refusée par le navigateur");
+      }
+    });
+
+    // ---------- Analyse Gaz et Électricité : consommation par tonne, seuils des KPI ----------
+    var GE = {
+      gaz: { t: "Gaz", prod: "gp", main: "gm" },
+      elec: { t: "Électricité", prod: "ep", main: "em" },
+    };
+    function geMonthVal() {
+      if (!ui.geMonth) {
+        // dernier mois où un ratio par tonne est calculable, sinon dernier mois saisi
+        var all = Object.keys(energy).sort(),
+          withT = all.filter(function (k) {
+            var q = enRatios(k);
+            return q.gaz != null || q.elec != null;
+          }),
+          ks = withT.length ? withT : all;
+        ui.geMonth = (ks[ks.length - 1] || rotKey(prodDay(Date.now()))).slice(
+          0,
+          7,
+        );
+      }
+      return ui.geMonth;
+    }
+    // cumul d'une période ; ratio par tonne sur les seules journées où consommation et production sont saisies
+    function geSum(from, to) {
+      var R = { t: null, stop: 0 };
+      ["gaz", "elec"].forEach(function (k) {
+        R[k] = { prod: null, main: null, use: 0, tons: 0, ratio: null };
+      });
+      for (var d = from; d <= to; d = rotAddDays(d, 1)) {
+        var e = energy[d] || {},
+          q = enRatios(d);
+        if (q.t != null) R.t = (R.t || 0) + q.t;
+        ["gaz", "elec"].forEach(function (k) {
+          var g = GE[k],
+            o = R[k];
+          if (e[g.prod] != null) o.prod = (o.prod || 0) + +e[g.prod];
+          if (e[g.main] != null) o.main = (o.main || 0) + +e[g.main];
+          if (q[k] != null) {
+            o.use += +e[g.prod];
+            o.tons += q.t;
+          }
+        });
+      }
+      ["gaz", "elec"].forEach(function (k) {
+        if (R[k].tons) R[k].ratio = R[k].use / R[k].tons;
+      });
+      var a = rotKeyDate(from),
+        b = rotKeyDate(rotAddDays(to, 1));
+      a.setHours(DAY_START_HOUR, 0, 0, 0);
+      b.setHours(DAY_START_HOUR, 0, 0, 0);
+      R.stop =
+        stopTimeIn(a.getTime(), b.getTime()) +
+        stopTimeIn(a.getTime(), b.getTime(), true);
+      return R;
+    }
+    function gePeriod() {
+      var m = geMonthVal(),
+        year = ui.geSpan === "year",
+        rows = [],
+        rg = year
+          ? { a: m.slice(0, 4) + "-01-01", b: m.slice(0, 4) + "-12-31" }
+          : moRange(m);
+      if (year)
+        for (var i = 1; i <= 12; i++) {
+          var mk = m.slice(0, 4) + "-" + pad(i),
+            r = moRange(mk);
+          rows.push({
+            x: "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.".split(
+              " ",
+            )[i - 1],
+            name: monthTitle(mk),
+            s: geSum(r.a, r.b),
+          });
+        }
+      else
+        for (var d = rg.a; d <= rg.b; d = rotAddDays(d, 1))
+          rows.push({ x: +d.slice(8), name: frDay(d), s: geSum(d, d) });
+      return {
+        year: year,
+        name: year ? m.slice(0, 4) : monthTitle(m),
+        rows: rows,
+        tot: geSum(rg.a, rg.b),
+      };
+    }
+    // seuils réglés dans KPI - Objectifs ; deux valeurs égales partagent la même ligne
+    function geLimits(k) {
+      var c = kpi[k] || {},
+        out = [];
+      [
+        ["obj", "objectif"],
+        ["seuil", "seuil"],
+        ["lim", "limite"],
+      ].forEach(function (x) {
+        var v = kpiNum(c[x[0]]);
+        if (v == null) return;
+        var same = out.find(function (o) {
+          return o.v === v;
+        });
+        if (same) {
+          same.n += " / " + x[1];
+          same.c = x[0];
+        } else out.push({ v: v, n: x[1], c: x[0] });
+      });
+      return out;
+    }
+    function geNiceTop(v) {
+      var p = Math.pow(10, Math.floor(Math.log10(v / 4 || 1))),
+        s = [1, 2, 2.5, 5, 10].find(function (q) {
+          return q * p * 4 >= v;
+        });
+      return s * p * 4;
+    }
+    function geFrame(top, aria, W, H, L, R, T0, B0) {
+      var Y = function (v) {
+          return T0 + (H - T0 - B0) * (1 - v / top);
+        },
+        h =
+          '<div class="scroll"><div class="ge-box"><svg class="chart sd-svg" viewBox="0 0 ' +
+          W +
+          " " +
+          H +
+          '" role="img" aria-label="' +
+          esc(aria) +
+          '">';
+      for (var g = 0; g <= 4; g++) {
+        var v = (top * g) / 4;
+        h +=
+          '<line class="grid" x1="' +
+          L +
+          '" x2="' +
+          (W - R) +
+          '" y1="' +
+          Y(v) +
+          '" y2="' +
+          Y(v) +
+          '" /><text x="' +
+          (L - 6) +
+          '" y="' +
+          (Y(v) + 4) +
+          '" text-anchor="end">' +
+          fmtNum(v, top < 10 ? 1 : 0) +
+          "</text>";
+      }
+      return { h: h, Y: Y };
+    }
+    function geRatioChart(k, P) {
+      var lims = geLimits(k),
+        u = enUnit(k) + "/t",
+        vals = P.rows
+          .map(function (r) {
+            return r.s[k].ratio;
+          })
+          .filter(function (v) {
+            return v != null;
+          });
+      if (!vals.length)
+        return '<div class="empty">Aucune journée avec la consommation et la production saisies sur cette période.</div>';
+      var W = 1000,
+        H = 270,
+        L = 52,
+        R = lims.length ? 158 : 12,
+        T0 = 20,
+        B0 = 26,
+        top = geNiceTop(
+          Math.max.apply(
+            null,
+            vals.concat(
+              lims.map(function (l) {
+                return l.v;
+              }),
+            ),
+          ) * 1.05,
+        ),
+        F = geFrame(
+          top,
+          GE[k].t + " par tonne produite, avec les seuils",
+          W,
+          H,
+          L,
+          R,
+          T0,
+          B0,
+        ),
+        Y = F.Y,
+        h = F.h,
+        bw = (W - L - R) / P.rows.length,
+        dec = top >= 60 ? 0 : 1,
+        txt = ""; // valeurs, dessinées par-dessus les lignes de seuil
+      P.rows.forEach(function (r, i) {
+        var v = r.s[k].ratio,
+          x = L + i * bw;
+        if (v != null) {
+          var st = kpiState(k, v),
+            w = Math.min(bw * 0.72, 40);
+          h +=
+            "<g><title>" +
+            esc(r.name) +
+            " : " +
+            fmtNum(v, 2) +
+            " " +
+            esc(u) +
+            " · " +
+            fmtNum(r.s[k].tons, 0) +
+            " t produites · arrêts " +
+            fmtHM(r.s.stop) +
+            (st && st.limit ? " · limite dépassée" : "") +
+            '</title><rect class="bar sd-bar' +
+            (st ? " " + st.cls.slice(4) : "") +
+            '" x="' +
+            (x + (bw - w) / 2) +
+            '" y="' +
+            Y(v) +
+            '" width="' +
+            w +
+            '" height="' +
+            (Y(0) - Y(v)) +
+            '" /></g>';
+          txt +=
+            '<text class="ge-v" x="' +
+            (x + bw / 2) +
+            '" y="' +
+            (Y(v) - 4) +
+            '" text-anchor="middle">' +
+            fmtNum(v, dec) +
+            "</text>";
+        }
+        h +=
+          '<text x="' +
+          (x + bw / 2) +
+          '" y="' +
+          (H - 8) +
+          '" text-anchor="middle">' +
+          r.x +
+          "</text>";
+      });
+      // libellés des seuils à droite, écartés s'ils se touchent
+      var ly = Infinity;
+      lims
+        .slice()
+        .sort(function (a, b) {
+          return a.v - b.v;
+        })
+        .forEach(function (l) {
+          var y = Y(l.v);
+          ly = Math.min(y + 4, ly - 14);
+          h +=
+            '<line class="ge-l ' +
+            l.c +
+            '" x1="' +
+            L +
+            '" x2="' +
+            (W - R) +
+            '" y1="' +
+            y +
+            '" y2="' +
+            y +
+            '" /><text x="' +
+            (W - R + 6) +
+            '" y="' +
+            ly +
+            '">' +
+            l.n +
+            " " +
+            fmtNum(l.v, 2) +
+            "</text>";
+        });
+      return (
+        h +
+        txt +
+        '<text x="' +
+        L +
+        '" y="11">' +
+        esc(u) +
+        "</text></svg></div></div>" +
+        (lims.length
+          ? '<div class="ch-legend"><span><i class="ch-k ge-k ok"></i>Objectif tenu</span><span><i class="ch-k ge-k warn"></i>Entre objectif et seuil</span><span><i class="ch-k ge-k bad"></i>Au-dessus du seuil</span></div>'
+          : "")
+      );
+    }
+    function geUseChart(k, P) {
+      var max = 0;
+      P.rows.forEach(function (r) {
+        max = Math.max(max, (r.s[k].prod || 0) + (r.s[k].main || 0));
+      });
+      if (!max) return "";
+      var W = 1000,
+        H = 210,
+        L = 78,
+        R = 12,
+        T0 = 20,
+        B0 = 26,
+        F = geFrame(
+          geNiceTop(max * 1.02),
+          GE[k].t + " consommé, production et maintien",
+          W,
+          H,
+          L,
+          R,
+          T0,
+          B0,
+        ),
+        Y = F.Y,
+        h = F.h,
+        bw = (W - L - R) / P.rows.length,
+        u = enUnit(k);
+      P.rows.forEach(function (r, i) {
+        var a = r.s[k].prod || 0,
+          b = r.s[k].main || 0,
+          x = L + i * bw,
+          w = Math.min(bw * 0.72, 40);
+        function rect(cls, lo, hi) {
+          return hi > lo
+            ? '<rect class="' +
+                cls +
+                '" x="' +
+                (x + (bw - w) / 2) +
+                '" y="' +
+                Y(hi) +
+                '" width="' +
+                w +
+                '" height="' +
+                (Y(lo) - Y(hi)) +
+                '" />'
+            : "";
+        }
+        h +=
+          "<g><title>" +
+          esc(r.name) +
+          " : production " +
+          fmtNum(a, 0) +
+          " " +
+          esc(u) +
+          " · maintien " +
+          fmtNum(b, 0) +
+          " " +
+          esc(u) +
+          "</title>" +
+          rect("bar", 0, a) +
+          rect("ge-main", a, a + b) +
+          '</g><text x="' +
+          (x + bw / 2) +
+          '" y="' +
+          (H - 8) +
+          '" text-anchor="middle">' +
+          r.x +
+          "</text>";
+      });
+      return (
+        '<h3 class="ea-gh">Consommation ' +
+        (P.year ? "par mois" : "par journée") +
+        "</h3>" +
+        h +
+        '<text x="' +
+        L +
+        '" y="11">' +
+        esc(u) +
+        '</text></svg></div></div><div class="ch-legend"><span><i class="ch-k ea-k-bar"></i>Production</span><span><i class="ch-k ge-k main"></i>Maintien</span></div>'
+      );
+    }
+    function geSection(k, P) {
+      var o = P.tot[k],
+        u = enUnit(k),
+        lims = geLimits(k),
+        c = kpi[k] || {},
+        obj = kpiNum(c.obj),
+        n = 0,
+        ok = 0,
+        bad = 0,
+        st = kpiState(k, o.ratio),
+        all = (o.prod || 0) + (o.main || 0);
+      P.rows.forEach(function (r) {
+        var s = kpiState(k, r.s[k].ratio);
+        if (!s) return;
+        n++;
+        if (s.cls === "kpi-ok") ok++;
+        if (s.cls === "kpi-bad") bad++;
+      });
+      function tile(l, v, sub, cls) {
+        return (
+          '<div class="kpi' +
+          (cls ? " " + cls : "") +
+          '"><div class="l">' +
+          l +
+          '</div><div class="v">' +
+          v +
+          '</div><div class="muted">' +
+          sub +
+          "</div></div>"
+        );
+      }
+      var gap = obj != null && o.tons ? o.use - obj * o.tons : null,
+        what = P.year ? "mois" : "journées";
+      return (
+        "<h2>" +
+        GE[k].t +
+        '</h2><div class="kpis">' +
+        tile(
+          GE[k].t + " production / tonne",
+          o.ratio == null ? "—" : fmtNum(o.ratio, 2) + " " + esc(u) + "/t",
+          lims.length
+            ? lims
+                .map(function (l) {
+                  return l.n + " " + fmtNum(l.v, 2);
+                })
+                .join(" · ") +
+                (st && st.limit
+                  ? ' · <strong class="kpi-bad">⚠ limite dépassée</strong>'
+                  : "")
+            : "aucun seuil réglé",
+          st && st.cls,
+        ) +
+        (lims.length
+          ? tile("Objectif tenu", ok + " / " + n, what) +
+            tile("Au-dessus du seuil", bad + " / " + n, what)
+          : "") +
+        (gap != null
+          ? tile(
+              "Écart à l'objectif",
+              (gap > 0 ? "+" : gap < 0 ? "−" : "") +
+                fmtNum(Math.abs(gap), 0) +
+                " " +
+                esc(u),
+              gap > 0
+                ? "consommés en trop pour les tonnes produites"
+                : "économisés pour les tonnes produites",
+            )
+          : "") +
+        tile(
+          "Consommation totale",
+          fmtNum(all, 0) + " " + esc(u),
+          "dont maintien " +
+            fmtNum(o.main || 0, 0) +
+            (all ? " (" + pct((o.main || 0) / all) + ")" : ""),
+        ) +
+        "</div>" +
+        (lims.length
+          ? ""
+          : '<p class="hint">Aucun seuil n\'est réglé pour ' +
+            (k === "gaz" ? "le gaz" : "l'électricité") +
+            " : les barres restent neutres. " +
+            (canSee("kpi")
+              ? 'Renseignez objectif, seuil et limite dans <a href="#" data-ge-kpi>KPI - Objectifs</a>.'
+              : "Ils se règlent dans le menu KPI - Objectifs.") +
+            "</p>") +
+        '<h3 class="ea-gh">Consommation par tonne produite, ' +
+        (P.year ? "par mois" : "par journée") +
+        "</h3>" +
+        geRatioChart(k, P) +
+        geUseChart(k, P)
+      );
+    }
+    function geHasRow(r) {
+      return (
+        r.s.t != null ||
+        ["gaz", "elec"].some(function (k) {
+          return r.s[k].prod != null || r.s[k].main != null;
+        })
+      );
+    }
+    function renderGazElec() {
+      var P = gePeriod(),
+        rows = P.rows.filter(geHasRow);
+      // total des arrêts : lignes affichées uniquement
+      P.tot.stop = rows.reduce(function (t, r) {
+        return t + r.s.stop;
+      }, 0);
+      $("geTitle").textContent = P.name;
+      document.querySelectorAll("[data-ge-span]").forEach(function (b) {
+        b.setAttribute(
+          "aria-pressed",
+          (b.dataset.geSpan === "year") === P.year,
+        );
+      });
+      $("geSub").textContent =
+        "Journées de production de 8h à 8h. Les ratios par tonne ne comptent que les journées où la consommation et la production sont saisies.";
+      $("geGaz").innerHTML = geSection("gaz", P);
+      $("geElec").innerHTML = geSection("elec", P);
+      function cells(s) {
+        return (
+          '<td class="num">' +
+          fmtNum(s.t, 0) +
+          '</td><td class="num">' +
+          fmtHM(s.stop) +
+          "</td>" +
+          ["gaz", "elec"]
+            .map(function (k) {
+              return (
+                '<td class="num">' +
+                fmtNum(s[k].prod, 0) +
+                '</td><td class="num">' +
+                fmtNum(s[k].main, 0) +
+                '</td><td class="num"><strong>' +
+                (s[k].ratio == null
+                  ? "—"
+                  : kpiSpan(k, s[k].ratio, fmtNum(s[k].ratio, 2))) +
+                "</strong></td>"
+              );
+            })
+            .join("")
+        );
+      }
+      $("geTable").innerHTML = rows.length
+        ? "<table><thead><tr><th>" +
+          (P.year ? "Mois" : "Journée") +
+          '</th><th class="num">Production (t)</th><th class="num">Arrêts</th>' +
+          ["gaz", "elec"]
+            .map(function (k) {
+              var n = k === "gaz" ? "Gaz" : "Élec",
+                u = esc(enUnit(k));
+              return (
+                '<th class="num">' +
+                n +
+                " production (" +
+                u +
+                ')</th><th class="num">' +
+                n +
+                " maintien (" +
+                u +
+                ')</th><th class="num">' +
+                n +
+                " / t</th>"
+              );
+            })
+            .join("") +
+          "</tr></thead><tbody>" +
+          rows
+            .map(function (r) {
+              return "<tr><td>" + esc(r.name) + "</td>" + cells(r.s) + "</tr>";
+            })
+            .join("") +
+          "</tbody><tfoot><tr><td>" +
+          (P.year ? "Année" : "Mois") +
+          "</td>" +
+          cells(P.tot) +
+          "</tr></tfoot></table>"
+        : '<div class="empty">Aucune donnée sur cette période.</div>';
+    }
+    document.querySelectorAll("[data-ge-span]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        ui.geSpan = b.dataset.geSpan;
+        renderGazElec();
+      });
+    });
+    [
+      ["gePrev", -1],
+      ["geNext", 1],
+    ].forEach(function (x) {
+      $(x[0]).addEventListener("click", function () {
+        ui.geMonth = moShift(
+          geMonthVal(),
+          x[1] * (ui.geSpan === "year" ? 12 : 1),
+        );
+        renderGazElec();
+      });
+    });
+    $("geElec").parentNode.addEventListener("click", function (e) {
+      if (!e.target.closest("[data-ge-kpi]")) return;
+      e.preventDefault();
+      setTab("kpi");
+      window.scrollTo(0, 0);
+    });
+    $("geCopy").addEventListener("click", function () {
+      var P = gePeriod();
+      function n(v, d) {
+        return v == null ? "" : (+v).toFixed(d).replace(".", ",");
+      }
+      var lines = [
+        [P.year ? "Mois" : "Journée", "Production (t)", "Arrêts"]
+          .concat(
+            ["Gaz", "Élec"].reduce(function (o, t, i) {
+              var u = enUnit(i ? "elec" : "gaz");
+              return o.concat([
+                t + " production (" + u + ")",
+                t + " maintien (" + u + ")",
+                t + " / t",
+              ]);
+            }, []),
+          )
+          .join("\t"),
+      ];
+      P.rows.filter(geHasRow).forEach(function (r) {
+        lines.push(
+          [r.name, n(r.s.t, 1), fmtHM(r.s.stop)]
+            .concat(
+              ["gaz", "elec"].reduce(function (o, k) {
+                var q = r.s[k];
+                return o.concat([n(q.prod, 0), n(q.main, 0), n(q.ratio, 2)]);
+              }, []),
+            )
+            .join("\t"),
+        );
+      });
+      function no() {
+        toast("Copie refusée par le navigateur");
+      }
+      try {
+        navigator.clipboard.writeText(lines.join("\n")).then(function () {
+          toast("Tableau copié : collez dans Excel");
+        }, no);
+      } catch (e) {
+        no();
       }
     });
 
@@ -10759,7 +11482,7 @@
       var editing =
         ae &&
         ae.matches &&
-        ae.matches("#ncForm input, #ncForm select, #ncPaste, #ncStats input");
+        ae.matches("#ncForm input, #ncForm select, #ncPaste");
       var m0 = ncMonthStart(),
         mk = ncKeyOfMonth(m0);
       $("ncMonth").textContent =
@@ -10837,7 +11560,6 @@
           ) +
           " t.</p>"
         : '<div class="empty">Aucun fardeau non conforme ce mois-ci.</div>';
-      renderNCStats();
     }
     function ncRange() {
       if (!ui.ncFrom) {
@@ -10867,6 +11589,7 @@
       if (!(ae && ae.id === "ncFrom")) $("ncFrom").value = r.a;
       if (!(ae && ae.id === "ncTo")) $("ncTo").value = r.b;
       wkShow("nc", r.a, r.b);
+      moShow("ns", r.a, r.b);
       function opts(id, list, cur, all) {
         $(id).innerHTML =
           '<option value="">' +
@@ -14936,6 +15659,9 @@
         tab === "prog" ||
         tab === "prod" ||
         tab === "energie" ||
+        tab === "gazelec" ||
+        tab === "eausaisie" ||
+        tab === "ncstat" ||
         tab === "fsaisie" ||
         tab === "fpoids" ||
         tab === "csaisie" ||
@@ -14960,6 +15686,9 @@
       if (tab === "prog") renderProgram();
       if (tab === "prod") renderProduction();
       if (tab === "energie") renderEnergy();
+      if (tab === "gazelec") renderGazElec();
+      if (tab === "eausaisie") renderEauSaisie();
+      if (tab === "ncstat") renderNCStats();
       if (tab === "fsaisie") renderFardSaisie();
       if (tab === "fpoids") renderFardPoids();
       if (tab === "csaisie") renderChSaisie();
@@ -18586,6 +19315,17 @@
         renderNCStats();
       },
     );
+    moWire(
+      "ns",
+      function () {
+        return ncRange();
+      },
+      function (a, b) {
+        ui.ncFrom = a;
+        ui.ncTo = b;
+        renderNCStats();
+      },
+    );
     function eqWeekKey(key) {
       var d = rotKeyDate(key);
       return rotKey(
@@ -20348,7 +21088,7 @@
     // Types : « cumul » (compteur journalier remis à zéro à 9h : total = relevé de 8h), « moyenne » (pH, température),
     // « somme » (volumes horaires).
     function canEau() {
-      return isAdmin() || hasExtra("eau");
+      return isAdmin() || hasExtra("eausaisie");
     }
     function eaKind(name) {
       return /cumul/i.test(name)
@@ -20539,8 +21279,105 @@
       );
       ui.eaDay = null;
       ui.eaSel = null;
+      ui.esMonth = null;
       renderAll();
     }
+    // ---- saisie : journées reçues et relevés manquants ----
+    function monthTitle(m) {
+      return (
+        MONTHS[+m.slice(5) - 1].replace(/^./, function (c) {
+          return c.toUpperCase();
+        }) +
+        " " +
+        m.slice(0, 4)
+      );
+    }
+    function esMonthVal() {
+      if (!ui.esMonth) {
+        var ds = eaDays();
+        ui.esMonth = (ds[ds.length - 1] || rotKey(prodDay(Date.now()))).slice(
+          0,
+          7,
+        );
+      }
+      return ui.esMonth;
+    }
+    function renderEauSaisie() {
+      var m = esMonthVal(),
+        rg = moRange(m),
+        names = eaSeries(),
+        today = rotKey(prodDay(Date.now())),
+        end = rg.b < today ? rg.b : today,
+        see = canSee("eau"),
+        rows = [];
+      $("eaDrop").hidden = !canEau();
+      $("esMonth").textContent = monthTitle(m);
+      for (var k = rg.a; k <= end; k = rotAddDays(k, 1)) {
+        var hours = 0,
+          got = 0;
+        names.forEach(function (n) {
+          var D = eaDay(n, k);
+          if (!D) return;
+          got++;
+          hours = Math.max(hours, D.n);
+        });
+        rows.push({ k: k, h: hours, n: got });
+      }
+      $("esTable").innerHTML = rows.length
+        ? '<table><thead><tr><th>Journée (8h → 8h)</th><th class="num">Heures reçues</th><th class="num">Mesures</th><th>État</th>' +
+          (see ? "<th></th>" : "") +
+          "</tr></thead><tbody>" +
+          rows
+            .reverse()
+            .map(function (r) {
+              return (
+                '<tr><td class="mono">' +
+                frDay(r.k) +
+                '</td><td class="num">' +
+                r.h +
+                ' / 24</td><td class="num">' +
+                r.n +
+                " / " +
+                names.length +
+                "</td><td>" +
+                (!r.h
+                  ? '<span class="muted">Aucun relevé</span>'
+                  : r.h < 24
+                    ? '<span class="kpi-warn">Incomplète</span>'
+                    : '<span class="kpi-ok">Complète</span>') +
+                "</td>" +
+                (see
+                  ? "<td>" +
+                    (r.h
+                      ? '<button class="btn sm" data-es-view="' +
+                        r.k +
+                        "\">Voir l'analyse</button>"
+                      : "") +
+                    "</td>"
+                  : "") +
+                "</tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table>"
+        : '<div class="empty">Aucune journée à afficher pour ce mois.</div>';
+    }
+    $("esPrev").addEventListener("click", function () {
+      ui.esMonth = moShift(esMonthVal(), -1);
+      renderEauSaisie();
+    });
+    $("esNext").addEventListener("click", function () {
+      ui.esMonth = moShift(esMonthVal(), 1);
+      renderEauSaisie();
+    });
+    $("esTable").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-es-view]");
+      if (!b) return;
+      ui.eaDay = b.dataset.esView;
+      ui.eaFromCr = false;
+      setTab("eau");
+      window.scrollTo(0, 0);
+    });
     // ---- affichage ----
     function eaDayKey() {
       var ds = eaDays();
@@ -20552,12 +21389,11 @@
       var k = eaDayKey(),
         names = eaSeries(),
         ae = document.activeElement;
-      $("eaDrop").hidden = !canEau();
       $("eaBackCr").hidden = !ui.eaFromCr;
       if (!(ae && ae.id === "eaDay")) $("eaDay").value = k;
       if (!names.length) {
         $("eaSub").textContent =
-          "Aucune donnée : glissez les exports Excel de la station d'eau.";
+          "Aucune donnée : déposez les exports dans Saisie › Station d'eau.";
         $("eaTiles").innerHTML = "";
         $("eaChart").innerHTML = "";
         $("eaCorr").textContent = "";
@@ -21123,7 +21959,17 @@
           [
             "energie",
             "Énergie",
-            "Gaz et électricité par jour, ratios par tonne",
+            "Gaz et électricité par jour, production et maintien",
+          ],
+          [
+            "eausaisie",
+            "Station d'eau",
+            "Déposer les exports de la station d'eau, relevés manquants",
+          ],
+          [
+            "nc",
+            "Non conformes",
+            "Fardeaux non conformes : saisie, copier-coller, fiches PDF",
           ],
           [
             "fsaisie",
@@ -21199,6 +22045,11 @@
                 "Étiquette",
                 "Statistiques robot ALPA (copier-coller), % étiquette par journée",
               ],
+              [
+                "ncstat",
+                "Non conformes",
+                "Statistiques par défaut et par équipe, rapport PDF",
+              ],
             ],
           ],
           [
@@ -21210,9 +22061,9 @@
                 "Consommations et rejets d'eau du jour, évolution croisée avec les arrêts",
               ],
               [
-                "energie",
-                "Énergie",
-                "Gaz et électricité par jour, ratios par tonne",
+                "gazelec",
+                "Gaz et Électricité",
+                "Graphiques des consommations par tonne avec objectif, seuil et limite",
               ],
             ],
           ],
@@ -21236,11 +22087,6 @@
             "rotation",
             "Rotation",
             "Calendrier de rotation des équipes A, B, C, D",
-          ],
-          [
-            "nc",
-            "Non conformes",
-            "Fardeaux non conformes : saisie, fiches PDF, statistiques",
           ],
         ],
       ],
@@ -21268,7 +22114,10 @@
     // responsables de menus, affichés sur la page Menu de l'Admin
     var MENU_OWNERS = {
       energie: "Zaino",
+      gazelec: "Zaino",
+      eausaisie: "Zaino",
       nc: "Balem",
+      ncstat: "Balem",
       prod: "Balem",
       saisie: "Daguenet",
       prog: "Desobry",
@@ -21588,7 +22437,6 @@
               '<div class="pr-row"><span><strong>' +
               esc(it[1]) +
               "</strong>" +
-              (it[0] === "energie" ? " (Saisie et Analyse)" : "") +
               ' <span class="muted">· ' +
               (MENU_EDIT[it[0]] ? "saisie et consultation" : "consultation") +
               '</span></span><div class="seg" role="group" aria-label="' +
@@ -22992,7 +23840,7 @@
       ui.startHome = true; // l'application s'ouvre sur la page Menu
       if (
         location.hash &&
-        /^#(home|couts|kpi|nc|secu|saisie|prog|prod|energie|cr|machine|type|actions|actview|rex)$/.test(
+        /^#(home|couts|kpi|nc|ncstat|secu|saisie|prog|prod|energie|gazelec|eau|eausaisie|cr|machine|type|actions|actview|rex)$/.test(
           location.hash,
         )
       ) {
