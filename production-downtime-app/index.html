@@ -816,6 +816,26 @@
     background: var(--surface);
     font-size: 13px;
   }
+  .dir-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+  }
+  .dir-gate-box {
+    max-width: 520px;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--brand);
+    background: var(--surface);
+  }
+  .dir-gate-box p {
+    margin: 10px 0 18px;
+  }
   form.login {
     display: flex;
     flex-wrap: wrap;
@@ -2160,6 +2180,7 @@
       </button>
     </div>
   </header>
+  <div class="dir-gate" id="dirGate" hidden></div>
   <div class="filebar" id="fileBar" hidden></div>
   <div class="filebar" id="pfBarTop" hidden></div>
   <form class="panel login" id="loginPanel" hidden autocomplete="off">
@@ -3530,7 +3551,6 @@
   </section>
 
   <section data-panel="nc" class="stack" hidden>
-    <div class="filebar" id="ncDbBar" hidden></div>
     <div class="panel stack">
       <div class="row" style="justify-content: space-between">
         <div>
@@ -4488,66 +4508,6 @@
     }
 
     // ---------- Storage adapter ----------
-    var attQuotaWarned = false;
-    function saveLocal() {
-      saveLocalOnly();
-      if (fileHandle) scheduleFileSave();
-      if (ncHandle && !eq(ncPart(snapshot()), ncBase)) scheduleNcSave();
-    }
-    function saveLocalOnly() {
-      var base = {
-        days: days,
-        acts: acts,
-        closes: closes,
-        plan: plan,
-        program: program,
-        production: production,
-        safety: safety,
-        zones: zones,
-        energy: energy,
-        kpi: kpi,
-        nc: nc,
-        fard: fard,
-        chauffe: chauffe,
-        etiq: etiq,
-        eau: eau,
-      };
-      try {
-        localStorage.setItem(
-          LOCAL_KEY,
-          JSON.stringify(Object.assign({ attach: attach }, base)),
-        );
-      } catch (e) {
-        // stockage du navigateur plein (PDF) : on garde au moins les données
-        try {
-          localStorage.setItem(LOCAL_KEY, JSON.stringify(base));
-        } catch (e2) {}
-        if (!fileHandle && !attQuotaWarned) {
-          attQuotaWarned = true;
-          toast(
-            "Stockage du navigateur plein : les PDF ne seront conservés qu'avec la base commune (fichier JSON).",
-          );
-        }
-      }
-    }
-
-    // ---------- Base commune : fichier JSON dans un dossier partagé ----------
-    // Chrome / Edge : la page lit et réécrit le fichier choisi. Avant chaque écriture,
-    // le fichier est relu et fusionné (fusion à 3 voies) pour ne pas écraser les
-    // modifications faites entre-temps par un autre poste. Relecture toutes les minutes.
-    var fileHandle = null,
-      fileWritable = false,
-      fileBase = null,
-      fileLastMod = 0,
-      fileSaving = false,
-      filePending = false,
-      fileTimer = null,
-      fileSavedAt = null,
-      fileStoredName = null,
-      filePollTimer = null,
-      fileErr = null, // dernier échec d'enregistrement {kind, detail, at}
-      fileTries = 0;
-    var fsSupported = typeof window.showOpenFilePicker === "function";
     function isObj(v) {
       return v && typeof v === "object" && !Array.isArray(v);
     }
@@ -4822,223 +4782,1241 @@
       });
       return st;
     }
-    async function readFileState() {
-      var f = await fileHandle.getFile(),
-        text = await f.text();
-      fileLastMod = f.lastModified;
-      if (!text.trim())
-        return {
-          days: {},
-          acts: {},
-          closes: {},
-          plan: {},
-          program: {},
-          production: {},
-          safety: {},
-          zones: {},
-          attach: {},
-          energy: {},
-          kpi: {},
-          nc: {},
-          fard: {},
-          chauffe: {},
-          etiq: {},
-          eau: {},
-          codes: null,
-        };
-      var d = JSON.parse(text);
-      if (d && d.version === 3)
-        return {
-          days: d.days || {},
-          acts: d.acts || {},
-          closes: d.closes || {},
-          plan: d.plan || {},
-          program: d.program || {},
-          production: d.production || {},
-          safety: d.safety || {},
-          zones: d.zones || {},
-          attach: d.attach || {},
-          energy: d.energy || {},
-          kpi: d.kpi || {},
-          nc: d.nc || {},
-          fard: d.fard || {},
-          chauffe: d.chauffe || {},
-          etiq: d.etiq || {},
-          eau: d.eau || {},
-          codes: d.codes || null,
-        };
-      if (d && Array.isArray(d.arrets)) return fromExport(d);
-      throw new Error("format");
-    }
-    async function writeFileState(s) {
-      var w = await fileHandle.createWritable();
-      await w.write(
-        JSON.stringify({
-          format: "arrets-production",
-          version: 3,
-          savedAt: new Date().toISOString(),
-          days: s.days,
-          acts: s.acts,
-          closes: s.closes,
-          plan: s.plan,
-          program: s.program || {},
-          production: s.production || {},
-          safety: s.safety || {},
-          zones: s.zones || {},
-          attach: s.attach || {},
-          energy: s.energy || {},
-          kpi: s.kpi || {},
-          nc: s.nc || {},
-          fard: s.fard || {},
-          chauffe: s.chauffe || {},
-          etiq: s.etiq || {},
-          eau: s.eau || {},
-          codes: s.codes,
-        }),
+    // ---------- Base commune : dossier partagé, un dossier par année ----------
+    // racine/AAAA/<Thème>/<thème>-AAAA-MM.json : un petit fichier par thème et par mois
+    // racine/Parametres/ : réglages et plan d'actions, communs à toutes les années
+    // Les PDF et images sont de vrais fichiers ; le JSON ne garde que leur chemin (attach[…].file).
+    // Avant chaque écriture, le fichier du mois est relu et fusionné (3 voies) avec les
+    // modifications des autres postes. Seuls les fichiers modifiés sont réécrits.
+    var DIR_TYPES = {
+      arrets: ["Analyse des arrets", "arrets"],
+      actions: ["Actions et REX", "actions"],
+      programme: ["Programme de laminage", "programme"],
+      production: ["Production", "production"],
+      baseprod: ["Production", "base-production"],
+      soudeuse: ["Soudeuse", "soudeuse"],
+      securite: ["Securite", "securite"],
+      energie: ["Energie", "energie"],
+      nc: ["Non-conformes", "non-conformes"],
+      fardeaux: ["Poids des fardeaux", "fardeaux"],
+      chauffe: ["Chauffe billettes", "chauffe"],
+      etiquettes: ["Etiquettes", "etiquettes"],
+      eau: ["Station d'eau", "eau"],
+    };
+    var DIR_PARAM = "Parametres",
+      P_REGL = DIR_PARAM + "/reglages.json",
+      P_PLAN = DIR_PARAM + "/plan-actions.json",
+      P_DIVERS = DIR_PARAM + "/divers.json",
+      P_MIGR = DIR_PARAM + "/migration.json",
+      DIR_SUB = {
+        permis: ["Analyse des arrets", "Autorisations de travail"],
+        analyse: ["Analyse des arrets", "Analyses"],
+        nc: ["Non-conformes", "Fiches PDF"],
+      },
+      BASE_FILE_NAME = "arrets-production-base.json",
+      NC_FILE_NAME = "arrets-production-nc.json",
+      PENDING_KEY = LOCAL_KEY + "-pending";
+    var dirHandle = null,
+      dirStored = null,
+      dirWritable = false,
+      dirBase = {}, // chemin -> dernier contenu connu du fichier
+      dirMod = {}, // chemin -> date de modification lue
+      dirBad = {}, // chemin -> fichier illisible
+      dirChecks = {}, // chemin -> {base, mine} à revérifier après écriture
+      dirSaving = false,
+      dirPending = false,
+      dirLoading = false,
+      dirTimer = null,
+      dirCheckTimer = null,
+      dirPollTimer = null,
+      dirPollN = 0,
+      dirSavedAt = null,
+      dirErr = null, // dernier échec {kind, detail, path, at}
+      dirTries = 0,
+      dirMigr = null, // contenu de Parametres/migration.json
+      dirLegacy = [], // anciens JSON trouvés à la racine
+      dirEmpty = false,
+      dirMsg = "",
+      prodCopy = {}; // copie mensuelle de la base production
+    var fsSupported =
+      typeof window.showDirectoryPicker === "function" &&
+      typeof window.showOpenFilePicker === "function";
+
+    // ---- répartition des données par fichier ----
+    function dirPath(type, per) {
+      return (
+        per.slice(0, 4) +
+        "/" +
+        DIR_TYPES[type][0] +
+        "/" +
+        DIR_TYPES[type][1] +
+        "-" +
+        per +
+        ".json"
       );
-      await w.close();
-      fileLastMod = (await fileHandle.getFile()).lastModified;
     }
-    function scheduleFileSave() {
-      filePending = true;
-      clearTimeout(fileTimer);
-      fileTimer = setTimeout(flushFile, 400);
+    function dirMonthOf(k) {
+      var m = String(k).match(/^(20\d\d-\d\d)(?:$|-|\|)/);
+      return m ? m[1] : null;
+    }
+    function dirRoute(store, k, v) {
+      var m, y;
+      if (store === "kpi" || store === "zones" || store === "codes")
+        return P_REGL;
+      if (store === "plan") return P_PLAN;
+      if (store === "closes" && /^plan-/.test(k)) return P_PLAN;
+      if (store === "program") {
+        y = v && v.start ? String(new Date(v.start).getFullYear()) : "";
+        return /^20\d\d$/.test(y) ? dirPath("programme", y) : P_DIVERS;
+      }
+      if (store === "attach") {
+        m = dirMonthOf(String(k).replace(/^(nc|an)-/, ""));
+        return m ? dirPath(/^nc-/.test(k) ? "nc" : "arrets", m) : P_DIVERS;
+      }
+      m = dirMonthOf(k);
+      var t = {
+        days: "arrets",
+        acts: "actions",
+        closes: "actions",
+        production: "production",
+        safety: "securite",
+        energy: "energie",
+        nc: "nc",
+        fard: "fardeaux",
+        chauffe: "chauffe",
+        etiq: "etiquettes",
+        eau: "eau",
+      }[store];
+      return m && t ? dirPath(t, m) : P_DIVERS;
+    }
+    function dirStores() {
+      return {
+        days: days,
+        acts: acts,
+        closes: closes,
+        plan: plan,
+        program: program,
+        production: production,
+        safety: safety,
+        zones: zones,
+        attach: attach,
+        energy: energy,
+        kpi: kpi,
+        nc: nc,
+        fard: fard,
+        chauffe: chauffe,
+        etiq: etiq,
+        eau: eau,
+        codes: codesCustom ? { fer: codes.fer, macc: codes.macc } : {},
+      };
+    }
+    // état -> {chemin: {nomStore: {clé: valeur}}} (références, non copiées)
+    function dirSplit(st) {
+      var out = {};
+      Object.keys(st).forEach(function (s) {
+        var o = st[s];
+        if (!isObj(o)) return;
+        Object.keys(o).forEach(function (k) {
+          if (o[k] === undefined) return;
+          var p = dirRoute(s, k, o[k]),
+            f = (out[p] = out[p] || {});
+          (f[s] = f[s] || {})[k] = o[k];
+        });
+      });
+      return out;
+    }
+    function dirNorm(d) {
+      var r = {};
+      Object.keys(d || {}).forEach(function (s) {
+        if (isObj(d[s]) && Object.keys(d[s]).length) r[s] = d[s];
+      });
+      return r;
+    }
+    // fusion à 3 voies d'un fichier : une suppression locale n'efface jamais un ajout d'un autre poste
+    function dirMerge(b, o, t) {
+      var B = {},
+        O = {},
+        T = {};
+      [b, o, t].forEach(function (x) {
+        Object.keys(x || {}).forEach(function (s) {
+          B[s] = (b && b[s]) || {};
+          O[s] = (o && o[s]) || {};
+          T[s] = (t && t[s]) || {};
+        });
+      });
+      return dirNorm(merge3(B, O, T));
+    }
+    // applique le nouveau contenu d'un fichier à l'état en mémoire
+    function dirApply(oldD, newD) {
+      var S = dirStores(),
+        names = {};
+      [oldD, newD].forEach(function (x) {
+        Object.keys(x || {}).forEach(function (s) {
+          names[s] = 1;
+        });
+      });
+      Object.keys(names).forEach(function (s) {
+        var o = (oldD && oldD[s]) || {},
+          n = (newD && newD[s]) || {};
+        if (s === "codes") {
+          codesCustom = !!(n.fer || n.macc);
+          codes = codesCustom
+            ? {
+                fer: clone(n.fer) || DEFAULT_CODES.fer,
+                macc: clone(n.macc) || DEFAULT_CODES.macc,
+              }
+            : DEFAULT_CODES;
+          return;
+        }
+        if (!S[s]) return;
+        Object.keys(o).forEach(function (k) {
+          if (!(k in n)) delete S[s][k];
+        });
+        Object.keys(n).forEach(function (k) {
+          if (!eq(S[s][k], n[k])) S[s][k] = clone(n[k]);
+        });
+      });
+    }
+
+    // ---- accès aux fichiers ----
+    async function dirDir(parts, create) {
+      var d = dirHandle;
+      for (var i = 0; i < parts.length; i++)
+        d = await d.getDirectoryHandle(parts[i], { create: !!create });
+      return d;
+    }
+    async function dirFile(path, create) {
+      var p = path.split("/"),
+        d = await dirDir(p.slice(0, -1), create);
+      return d.getFileHandle(p[p.length - 1], { create: !!create });
+    }
+    // contenu JSON d'un fichier ; null s'il n'existe pas
+    async function dirReadRaw(path) {
+      var f;
+      try {
+        f = await (await dirFile(path)).getFile();
+      } catch (e) {
+        if (e && e.name === "NotFoundError") return null;
+        throw e;
+      }
+      var text = await f.text();
+      return {
+        mod: f.lastModified,
+        d: text.trim() ? JSON.parse(text) : { data: {} },
+      };
+    }
+    async function dirWriteRaw(path, obj) {
+      var h = await dirFile(path, true),
+        w = await h.createWritable();
+      try {
+        await w.write(JSON.stringify(obj));
+      } catch (e) {
+        try {
+          await w.abort();
+        } catch (e2) {}
+        throw e;
+      }
+      await w.close();
+      return (await h.getFile()).lastModified;
+    }
+    async function dirRead(path) {
+      var r = await dirReadRaw(path);
+      if (!r) return null;
+      if (!r.d || !isObj(r.d.data)) throw new Error("format");
+      return { mod: r.mod, data: dirNorm(r.d.data) };
+    }
+    function dirWrite(path, data) {
+      return dirWriteRaw(path, {
+        format: "arrets-production-dossier",
+        version: 1,
+        fichier: path,
+        savedAt: new Date().toISOString(),
+        data: data,
+      });
+    }
+    // tous les fichiers de la base ; hot : mois en cours, mois précédent et fichiers communs seulement
+    async function dirList(hot) {
+      var out = {},
+        now = new Date(),
+        keep = {};
+      if (hot) {
+        [0, -1].forEach(function (n) {
+          var d = new Date(now.getFullYear(), now.getMonth() + n, 1);
+          keep[d.getFullYear() + "-" + pad(d.getMonth() + 1)] = 1;
+          keep[String(d.getFullYear())] = 1;
+        });
+      }
+      var years = [];
+      for await (var e of dirHandle.values())
+        if (e.kind === "directory" && /^20\d\d$/.test(e.name)) years.push(e);
+      var jobs = [];
+      years.forEach(function (y) {
+        if (hot && !keep[y.name]) return;
+        var folders = {};
+        Object.keys(DIR_TYPES).forEach(function (t) {
+          (folders[DIR_TYPES[t][0]] = folders[DIR_TYPES[t][0]] || []).push(t);
+        });
+        Object.keys(folders).forEach(function (fn) {
+          jobs.push(async function () {
+            var d;
+            try {
+              d = await y.getDirectoryHandle(fn);
+            } catch (e) {
+              if (e && e.name === "NotFoundError") return;
+              throw e;
+            }
+            for await (var f of d.values()) {
+              if (f.kind !== "file") continue;
+              folders[fn].forEach(function (t) {
+                var m = f.name.match(/^(.+?)-(20\d\d(?:-\d\d)?)\.json$/);
+                if (
+                  m &&
+                  m[1] === DIR_TYPES[t][1] &&
+                  m[2].slice(0, 4) === y.name &&
+                  (!hot || keep[m[2]])
+                )
+                  out[y.name + "/" + fn + "/" + f.name] = f;
+              });
+            }
+          });
+        });
+      });
+      await dirPool(jobs, 8);
+      for (var p of [P_REGL, P_PLAN, P_DIVERS]) {
+        try {
+          out[p] = await dirFile(p);
+        } catch (e) {
+          if (!(e && e.name === "NotFoundError")) throw e;
+        }
+      }
+      return out;
+    }
+    async function dirPool(jobs, n) {
+      var i = 0;
+      async function run() {
+        while (i < jobs.length) await jobs[i++]();
+      }
+      var ws = [];
+      for (var k = 0; k < n; k++) ws.push(run());
+      await Promise.all(ws);
+    }
+    function dirDerived(path) {
+      return /\/(base-production|soudeuse)-20\d\d-\d\d\.json$/.test(path);
+    }
+    // lit les fichiers changés depuis la dernière lecture -> {chemin: {mod, data}}
+    async function dirReadChanged(list) {
+      var got = {};
+      await dirPool(
+        Object.keys(list).map(function (p) {
+          return async function () {
+            for (var t = 0; t < 3; t++) {
+              try {
+                var f = await list[p].getFile();
+                if (dirMod[p] === f.lastModified && !dirBad[p]) return;
+                var text = await f.text(),
+                  d = text.trim() ? JSON.parse(text) : { data: {} };
+                if (!d || !isObj(d.data)) throw new Error("format");
+                got[p] = { mod: f.lastModified, data: dirNorm(d.data) };
+                delete dirBad[p];
+                return;
+              } catch (e) {
+                if (e && /NotAllowed|Security/.test(e.name || "")) throw e;
+                if (t === 2) dirBad[p] = 1;
+                else
+                  await new Promise(function (r) {
+                    setTimeout(r, 300);
+                  });
+              }
+            }
+          };
+        }),
+        12,
+      );
+      return got;
+    }
+    async function dirEnsureYear(y) {
+      if (!dirWritable) return;
+      try {
+        for (var t of Object.keys(DIR_TYPES))
+          await dirDir([y, DIR_TYPES[t][0]], true);
+        await dirDir([DIR_PARAM], true);
+      } catch (e) {}
+    }
+
+    // ---- enregistrement ----
+    function saveLocal() {
+      saveLocalOnly();
+      if (dirHandle) dirSchedule();
+    }
+    function dirDirty() {
+      var cur = dirSplit(dirStores()),
+        out = [];
+      Object.keys(Object.assign({}, cur, dirBase)).forEach(function (p) {
+        if (dirDerived(p)) return;
+        if (!eq(dirNorm(cur[p]), dirBase[p] || {})) out.push(p);
+      });
+      return { cur: cur, paths: out };
+    }
+    // dossier connecté : le navigateur ne garde que les modifications pas encore écrites
+    function saveLocalOnly() {
+      if (dirHandle || dirLoading) {
+        if (dirLoading) return;
+        var D = dirDirty(),
+          pend = {};
+        D.paths.forEach(function (p) {
+          pend[p] = { base: dirBase[p] || {}, mine: dirNorm(D.cur[p]) };
+        });
+        try {
+          if (D.paths.length)
+            localStorage.setItem(PENDING_KEY, JSON.stringify(pend));
+          else localStorage.removeItem(PENDING_KEY);
+        } catch (e) {}
+        return;
+      }
+      try {
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(snapshot()));
+      } catch (e) {}
+    }
+    function dirSchedule(ms) {
+      dirPending = true;
+      clearTimeout(dirTimer);
+      dirTimer = setTimeout(dirFlush, ms || 400);
     }
     // cause d'un échec d'écriture -> type et message compréhensible
     function fileErrInfo(e) {
       var n = (e && e.name) || "",
-        m = (e && e.message) || String(e || "");
-      if (e && e.ro) return { kind: "ro", detail: "" };
-      if (e && e.message === "format") return { kind: "format", detail: "" };
+        m = (e && e.message) || String(e || ""),
+        det = (n ? n + " : " : "") + m;
+      if (m === "format" || n === "SyntaxError")
+        return { kind: "format", detail: det };
       if (n === "NotAllowedError" || n === "SecurityError")
-        return { kind: "perm", detail: n + (m ? " : " + m : "") };
-      if (n === "SyntaxError")
-        return {
-          kind: "busy",
-          detail: "fichier en cours d'écriture par un autre poste",
-        };
-      if (n === "NotFoundError")
-        return { kind: "missing", detail: n + (m ? " : " + m : "") };
-      if (n === "QuotaExceededError")
-        return { kind: "space", detail: n + (m ? " : " + m : "") };
-      return { kind: "io", detail: (n ? n + " : " : "") + m };
+        return { kind: "perm", detail: det };
+      if (n === "NotFoundError") return { kind: "missing", detail: det };
+      if (n === "QuotaExceededError") return { kind: "space", detail: det };
+      return { kind: "io", detail: det };
     }
     function fileErrText(fe) {
       return fe.kind === "perm"
-        ? "le navigateur n'a plus l'autorisation d'écrire dans le fichier. Cliquez sur « Autoriser l'enregistrement »."
+        ? "le navigateur n'a pas l'autorisation d'écrire dans le dossier. Cliquez sur « Autoriser l'enregistrement »."
         : fe.kind === "missing"
-          ? "le fichier est introuvable (déplacé, renommé ou dossier réseau déconnecté)."
+          ? "le dossier est introuvable (déplacé, renommé ou réseau déconnecté)."
           : fe.kind === "space"
             ? "plus de place sur le disque du dossier partagé."
-            : fe.kind === "busy"
-              ? "le fichier était en cours d'écriture par un autre poste."
-              : "Windows a refusé l'écriture. Vérifiez que vous pouvez créer et modifier des fichiers dans le dossier partagé (le navigateur écrit d'abord un fichier temporaire « " +
-                (fileHandle ? fileHandle.name : BASE_FILE_NAME) +
-                ".crswap » à côté de la base ; s'il en reste un ancien dans le dossier, supprimez-le) et que la base n'est pas ouverte dans un autre logiciel.";
+            : fe.kind === "format"
+              ? "ce fichier est illisible ou abîmé. Il n'a pas été modifié ; restaurez-en une copie."
+              : "Windows a refusé l'écriture. Vérifiez que vous pouvez créer et modifier des fichiers dans ce dossier, et que le fichier n'est pas ouvert dans un autre logiciel. S'il reste un fichier « .crswap » à côté, supprimez-le.";
     }
-    async function flushFile() {
-      if (!fileHandle) return;
-      if (fileSaving) {
-        scheduleFileSave();
+    async function dirFlush() {
+      if (!dirHandle) return;
+      if (dirSaving || dirLoading) {
+        dirSchedule();
         return;
       }
-      fileSaving = true;
-      var mine = mainPart(snapshot());
-      try {
-        if (!fileWritable) throw { ro: true };
-        var raw = await readFileState();
-        ncMigrateFrom(raw); // non conformes encore dans la base commune : rangés dans leur base
-        var theirs = mainPart(raw),
-          merged = mainPart(merge3(fileBase, mine, theirs));
-        if (!eq(merged, raw)) await writeFileState(merged);
-        fileBase = merged;
-        var now = mainPart(snapshot());
-        // modifications faites pendant l'écriture : les garder et réenregistrer
-        if (!eq(now, mine)) {
-          applyMain(merge3(mine, now, merged));
-          scheduleFileSave();
-        } else {
-          applyMain(clone(merged));
-          filePending = false;
-        }
-        fileSavedAt = Date.now();
-        if (fileErr) toast("Base commune : enregistrement rétabli.");
-        fileErr = null;
-        fileTries = 0;
-        refresh();
-      } catch (e) {
-        var fe = fileErrInfo(e);
+      dirSaving = true;
+      dirPending = false;
+      var D = dirDirty(),
+        err = null,
+        wrote = 0;
+      renderFileBar();
+      for (var p of D.paths) {
+        var mine = clone(dirNorm(D.cur[p]));
         try {
-          console.error("Enregistrement de la base commune", e);
-        } catch (e2) {}
-        if (fe.kind === "ro" || fe.kind === "format") {
-          filePending = false;
-          toast(
-            fe.kind === "ro"
-              ? "Le fichier de la base est en lecture seule : modification non enregistrée."
-              : "Le fichier choisi n'est pas une base d'arrêts.",
-          );
-          if (fileBase) {
-            applyMain(clone(fileBase));
-            refresh();
+          if (!dirWritable)
+            throw Object.assign(new Error("lecture seule"), {
+              name: "NotAllowedError",
+            });
+          var r = await dirRead(p),
+            base = dirBase[p] || {},
+            theirs = r ? r.data : base,
+            merged = dirMerge(base, mine, theirs);
+          var mod = r && r.mod;
+          if (!r || !eq(merged, theirs)) {
+            mod = await dirWrite(p, merged);
+            dirChecks[p] = { base: base, mine: mine };
+            wrote++;
           }
-        } else {
-          // la modification reste dans ce navigateur et sera réenregistrée : nouvel essai automatique
-          fileTries++;
-          fileErr = { kind: fe.kind, detail: fe.detail, at: Date.now() };
-          filePending = true;
-          if (fe.kind !== "perm" && fileTries <= 3) {
-            clearTimeout(fileTimer);
-            fileTimer = setTimeout(flushFile, 1500 * fileTries);
+          dirBase[p] = merged;
+          dirMod[p] = mod;
+          delete dirBad[p];
+          // saisies faites pendant l'écriture : conservées, réenregistrées au passage suivant
+          var now = clone(dirNorm(dirSplit(dirStores())[p]));
+          if (eq(now, mine)) dirApply(now, merged);
+          else {
+            dirApply(now, dirMerge(mine, now, merged));
+            dirPending = true;
           }
-          if (fileTries === 1 || fileTries === 4 || fe.kind === "perm")
-            toast(
-              "Enregistrement dans le fichier impossible : " +
-                fileErrText(fe) +
-                (fe.kind === "perm"
-                  ? ""
-                  : " Nouvel essai automatique ; vos modifications sont gardées sur ce poste."),
-            );
+        } catch (e) {
+          try {
+            console.error("Enregistrement", p, e);
+          } catch (e2) {}
+          var fe = fileErrInfo(e);
+          if (!err) err = Object.assign(fe, { path: p, at: Date.now() });
+          if (fe.kind === "perm") break;
         }
       }
-      fileSaving = false;
+      dirSaving = false;
+      if (err) {
+        dirTries++;
+        dirErr = err;
+        if (dirTries === 1 || dirTries === 4)
+          toast(
+            "Enregistrement impossible (" +
+              err.path +
+              ") : " +
+              fileErrText(err) +
+              " Vos modifications sont gardées sur ce poste.",
+          );
+        if (err.kind !== "perm" && dirTries <= 3) dirSchedule(1500 * dirTries);
+      } else {
+        if (dirErr) toast("Base commune : enregistrement rétabli.");
+        dirErr = null;
+        dirTries = 0;
+        if (D.paths.length) dirSavedAt = Date.now();
+        if (dirPending) dirSchedule();
+      }
+      if (wrote) {
+        clearTimeout(dirCheckTimer);
+        dirCheckTimer = setTimeout(dirVerify, 2500);
+      }
+      saveLocalOnly();
+      refresh();
       renderFileBar();
     }
-    // autorisation d'écriture redemandée (clic de l'utilisateur), puis nouvel enregistrement
-    async function fileAllowWrite() {
-      if (!fileHandle) return;
+    // deux postes ont écrit le même fichier au même instant : si notre modification a été
+    // recouverte, elle est refusionnée et réécrite
+    async function dirVerify() {
+      if (!dirHandle) return;
+      if (dirSaving || dirLoading) {
+        dirCheckTimer = setTimeout(dirVerify, 1000);
+        return;
+      }
+      var ck = dirChecks;
+      dirChecks = {};
+      for (var p of Object.keys(ck)) {
+        try {
+          var r = await dirRead(p);
+          if (!r || eq(r.data, dirBase[p])) continue;
+          var want = dirMerge(ck[p].base, ck[p].mine, r.data),
+            now = clone(dirNorm(dirSplit(dirStores())[p]));
+          dirApply(now, dirMerge(dirBase[p], now, want));
+          dirBase[p] = r.data;
+          dirMod[p] = r.mod;
+          if (!eq(want, r.data)) dirSchedule();
+        } catch (e) {}
+      }
+      saveLocalOnly();
+      refresh();
+    }
+    async function dirPoll() {
+      if (!dirHandle || dirSaving || dirLoading) return;
+      if (dirErr) {
+        if (dirErr.kind !== "perm") dirFlush();
+        return;
+      }
+      if (dirPending) return;
+      dirLoading = true;
+      var changed = false;
       try {
-        var q = await fileHandle.requestPermission({ mode: "readwrite" });
-        fileWritable = q === "granted";
+        // chaque minute : mois en cours et précédent ; toutes les 5 minutes : tous les fichiers
+        var got = await dirReadChanged(await dirList(++dirPollN % 5 !== 0));
+        Object.keys(got).forEach(function (p) {
+          dirMod[p] = got[p].mod;
+          if (dirDerived(p)) {
+            dirTakeCopy(p, got[p].data);
+            changed = true;
+            return;
+          }
+          var base = dirBase[p] || {};
+          if (eq(got[p].data, base)) return;
+          var now = clone(dirNorm(dirSplit(dirStores())[p]));
+          dirApply(now, dirMerge(base, now, got[p].data));
+          dirBase[p] = got[p].data;
+          changed = true;
+        });
+        if (isAdmin()) await dirLookLegacy();
       } catch (e) {}
-      if (!fileWritable) {
+      dirLoading = false;
+      if (changed) {
+        pfMergeCopy();
+        refresh();
+      }
+      renderFileBar();
+      if (dirDirty().paths.length) dirSchedule();
+    }
+
+    // ---- connexion ----
+    async function dirConnect(hd, ask) {
+      var perm = await ensurePerm(hd, ask);
+      if (!perm) {
+        toast("Accès au dossier refusé.");
+        return false;
+      }
+      if (/^20\d\d$/.test(hd.name) || dirIsTheme(hd.name)) {
+        toast(
+          "Choisissez le dossier qui contient les années (2026, 2027…), pas « " +
+            hd.name +
+            " ».",
+        );
+        return false;
+      }
+      var prev = dirHandle;
+      dirHandle = hd;
+      dirWritable = perm === "readwrite";
+      dirLoading = true;
+      dirMsg = "Ouverture de la base…";
+      dirBase = {};
+      dirMod = {};
+      dirBad = {};
+      prodCopy = {};
+      renderFileBar();
+      try {
+        var got = await dirReadChanged(await dirList(false));
+        applyState({});
+        Object.keys(got).forEach(function (p) {
+          dirMod[p] = got[p].mod;
+          if (dirDerived(p)) dirTakeCopy(p, got[p].data);
+          else {
+            dirBase[p] = got[p].data;
+            dirApply({}, got[p].data);
+          }
+        });
+        var mg = await dirReadRaw(P_MIGR);
+        dirMigr = mg && mg.d;
+        dirEmpty = !Object.keys(dirBase).length;
+        // modifications restées sur ce poste lors d'un enregistrement impossible
+        try {
+          var pend = JSON.parse(localStorage.getItem(PENDING_KEY) || "null");
+          Object.keys(pend || {}).forEach(function (p) {
+            if (dirBad[p]) return;
+            var b = dirBase[p] || {};
+            dirApply(b, dirMerge(pend[p].base, pend[p].mine, b));
+          });
+        } catch (e) {}
+        await dirLookLegacy();
+      } catch (e) {
+        try {
+          console.error("Ouverture du dossier", e);
+        } catch (e2) {}
+        dirHandle = prev;
+        dirLoading = false;
+        dirMsg = "";
+        toast("Lecture du dossier impossible : " + fileErrText(fileErrInfo(e)));
+        renderFileBar();
+        return false;
+      }
+      dirLoading = false;
+      dirMsg = "";
+      dirErr = null;
+      dirTries = 0;
+      dirStored = hd;
+      idb(function (s) {
+        return s.put(hd, "dirHandle");
+      }).catch(function () {});
+      // l'ancienne copie complète gardée dans le navigateur ne sert plus
+      if (!dirEmpty)
+        try {
+          localStorage.removeItem(LOCAL_KEY);
+        } catch (e) {}
+      if (!dirEmpty) dirEnsureYear(String(new Date().getFullYear()));
+      ui.rangeSet = false;
+      clearInterval(dirPollTimer);
+      dirPollTimer = setInterval(dirPoll, 60000);
+      pfMergeCopy();
+      refresh();
+      renderFileBar();
+      dirPfAuto();
+      if (dirDirty().paths.length) dirSchedule();
+      toast(
+        "Base ouverte : dossier « " +
+          hd.name +
+          " »" +
+          (dirWritable ? "" : " (lecture seule)"),
+      );
+      return true;
+    }
+    function dirIsTheme(n) {
+      return (
+        n === DIR_PARAM ||
+        Object.keys(DIR_TYPES).some(function (t) {
+          return DIR_TYPES[t][0] === n;
+        })
+      );
+    }
+    async function dirPick() {
+      var hd;
+      try {
+        var opts = { id: "arrets-dossier", mode: "readwrite" };
+        if (dirStored) opts.startIn = dirStored;
+        hd = await window.showDirectoryPicker(opts);
+      } catch (e) {
+        if (!(e && e.name === "AbortError"))
+          toast("Ouverture du dossier impossible dans ce navigateur.");
+        return;
+      }
+      if (hd) await dirConnect(hd, true);
+    }
+    async function dirAllowWrite() {
+      if (!dirHandle) return;
+      try {
+        dirWritable =
+          (await dirHandle.requestPermission({ mode: "readwrite" })) ===
+          "granted";
+      } catch (e) {}
+      if (!dirWritable) {
         toast("Autorisation d'écriture refusée par le navigateur.");
         renderFileBar();
         return;
       }
-      fileTries = 0;
-      flushFile();
+      dirTries = 0;
+      dirFlush();
     }
-    async function pollFile() {
-      // enregistrement en échec : nouvel essai à chaque relecture (toutes les minutes), sauf autorisation à redonner
-      if (fileHandle && fileErr && !fileSaving && fileErr.kind !== "perm") {
-        flushFile();
+
+    // ---- anciens fichiers JSON : répartition dans les dossiers ----
+    async function dirLookLegacy() {
+      dirLegacy = [];
+      for (var n of [BASE_FILE_NAME, NC_FILE_NAME]) {
+        try {
+          var h = await dirHandle.getFileHandle(n),
+            f = await h.getFile(),
+            src =
+              dirMigr &&
+              (dirMigr.sources || []).filter(function (s) {
+                return s.name === n;
+              })[0];
+          if (!src || src.mod !== f.lastModified)
+            dirLegacy.push({
+              name: n,
+              h: h,
+              mod: f.lastModified,
+              again: !!src,
+            });
+        } catch (e) {}
+      }
+    }
+    async function legacyPickFiles() {
+      try {
+        return (
+          await window.showOpenFilePicker({
+            id: "arrets-base",
+            multiple: true,
+            types: [
+              {
+                description: "Ancienne base (JSON)",
+                accept: { "application/json": [".json"] },
+              },
+            ],
+          })
+        ).map(function (h) {
+          return { name: h.name, h: h };
+        });
+      } catch (e) {
+        return [];
+      }
+    }
+    function legacyParse(text) {
+      var d = JSON.parse(text);
+      if (d && (d.version === 3 || d.format === "arrets-production-nc")) {
+        var st = {};
+        Object.keys(dirStores()).forEach(function (s) {
+          st[s] = isObj(d[s]) ? d[s] : {};
+        });
+        return st;
+      }
+      if (d && Array.isArray(d.arrets)) {
+        var x = fromExport(d);
+        x.codes = x.codes || {};
+        return x;
+      }
+      throw new Error("format");
+    }
+    // ajoute les éléments absents ; ce qui existe déjà n'est pas modifié
+    function fillMissing(dst, src) {
+      Object.keys(src || {}).forEach(function (k) {
+        if (dst[k] === undefined) dst[k] = src[k];
+        else if (isObj(dst[k]) && isObj(src[k])) fillMissing(dst[k], src[k]);
+      });
+      return dst;
+    }
+    function dataBytes(u) {
+      var bin = atob(String(u).split(",")[1] || ""),
+        b = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+      return b;
+    }
+    async function dirMigrate(files) {
+      if (!isAdmin() || !dirHandle || dirLoading || dirSaving) return;
+      if (!files || !files.length) return;
+      if (!dirWritable) {
+        toast("Autorisez d'abord l'écriture dans le dossier.");
         return;
       }
-      if (!fileHandle || fileSaving || filePending) return;
+      if (
+        !confirm(
+          "Répartir l'ancienne base dans les dossiers par année ?\n\n" +
+            files
+              .map(function (f) {
+                return "• " + f.name;
+              })
+              .join("\n") +
+            "\n\nLes PDF seront ressortis en vrais fichiers. L'ancien fichier JSON n'est ni modifié ni supprimé." +
+            "\n\nAvant de continuer : l'application doit être fermée sur tous les autres postes.",
+        )
+      )
+        return;
+      dirLoading = true;
+      var sources = [],
+        nAtt = 0,
+        step = function (m) {
+          dirMsg = m;
+          renderFileBar();
+        };
       try {
-        var f = await fileHandle.getFile();
-        if (f.lastModified === fileLastMod) return;
-        var raw = await readFileState(),
-          theirs = mainPart(raw);
-        ncMigrateFrom(raw);
-        applyMain(merge3(mainPart(fileBase), mainPart(snapshot()), theirs));
-        fileBase = theirs;
-        if (ncHandle && ncHasData(raw)) scheduleFileSave(); // retirer les non conformes réécrits par un ancien poste
+        step("Lecture de l'ancienne base…");
+        // la base des non conformes d'abord : elle fait foi sur ses fiches
+        files = files.slice().sort(function (a, b) {
+          return (b.name === NC_FILE_NAME) - (a.name === NC_FILE_NAME);
+        });
+        var target = clone(dirStores());
+        for (var f of files) {
+          var fl = await f.h.getFile();
+          fillMissing(target, legacyParse(await fl.text()));
+          sources.push({ name: f.name, mod: fl.lastModified, size: fl.size });
+        }
+        var todo = [];
+        Object.keys(target.attach).forEach(function (k) {
+          var it = (target.attach[k] && target.attach[k].items) || {};
+          Object.keys(it).forEach(function (id) {
+            if (it[id].data) todo.push([k, it[id]]);
+          });
+        });
+        for (var t of todo) {
+          step("Pièces jointes : " + ++nAtt + " / " + todo.length + "…");
+          var a = t[1],
+            bytes = dataBytes(a.data);
+          a.file = await dirSaveAtt(
+            t[0],
+            a.name || "document",
+            bytes,
+            /^data:image/.test(a.data) ? ".jpg" : ".pdf",
+          );
+          a.size = bytes.length;
+          a.data = null;
+        }
+        var parts = dirSplit(target),
+          paths = Object.keys(parts),
+          years = {},
+          i = 0;
+        paths.forEach(function (p) {
+          if (/^20/.test(p)) years[p.slice(0, 4)] = 1;
+        });
+        years[String(new Date().getFullYear())] = 1;
+        for (var y of Object.keys(years)) await dirEnsureYear(y);
+        for (var p of paths) {
+          step("Écriture des fichiers : " + ++i + " / " + paths.length + "…");
+          var data = dirNorm(parts[p]);
+          if (!eq(data, dirBase[p] || {})) await dirWrite(p, data);
+        }
+        // contrôle : tout est relu depuis le dossier et comparé avant de valider
+        step("Vérification…");
+        for (p of paths) {
+          var back = await dirRead(p);
+          if (!back || !eq(back.data, clone(dirNorm(parts[p]))))
+            throw new Error("vérification : " + p);
+          dirBase[p] = back.data;
+          dirMod[p] = back.mod;
+        }
+        for (t of todo) {
+          var pf = await (await dirFile(t[1].file)).getFile();
+          if (pf.size !== t[1].size)
+            throw new Error("vérification : " + t[1].file);
+        }
+        var nStops = 0;
+        Object.keys(target.days).forEach(function (d) {
+          nStops += Object.keys(target.days[d].stops || {}).length;
+        });
+        dirMigr = {
+          format: "arrets-production-migration",
+          at: new Date().toISOString(),
+          sources: ((dirMigr && dirMigr.sources) || [])
+            .filter(function (s) {
+              return !sources.some(function (x) {
+                return x.name === s.name;
+              });
+            })
+            .concat(sources),
+          arrets: nStops,
+          piecesJointes: todo.length,
+          fichiers: paths.length,
+        };
+        await dirWriteRaw(P_MIGR, dirMigr);
+        applyState(target);
+        dirEmpty = false;
+        dirLoading = false;
+        dirMsg = "";
+        try {
+          localStorage.removeItem(LOCAL_KEY);
+        } catch (e) {}
+        await dirLookLegacy();
+        ui.rangeSet = false;
         refresh();
-      } catch (e) {}
+        renderFileBar();
+        dirWriteCopies();
+        alert(
+          "Base répartie et vérifiée.\n\n• " +
+            nStops +
+            " arrêts\n• " +
+            todo.length +
+            " PDF et images ressortis en fichiers\n• " +
+            paths.length +
+            " fichiers de données\n\nL'ancien fichier JSON n'a pas été modifié : gardez-le en sauvegarde, hors de ce dossier.",
+        );
+      } catch (e) {
+        try {
+          console.error("Répartition", e);
+        } catch (e2) {}
+        dirLoading = false;
+        dirMsg = "";
+        renderFileBar();
+        alert(
+          "La répartition n'est pas terminée : " +
+            fileErrText(fileErrInfo(e)) +
+            "\n(" +
+            ((e && e.message) || e) +
+            ")\n\nL'ancien fichier JSON n'a pas été modifié. Vous pouvez relancer l'opération.",
+        );
+      }
     }
-    // poignée du fichier mémorisée dans le navigateur (IndexedDB) pour la reconnexion
+
+    // ---- pièces jointes : vrais fichiers ----
+    function dirCleanName(n, ext) {
+      n = String(n || "")
+        .replace(/\.[A-Za-z0-9]{2,5}$/, "")
+        .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 110)
+        .replace(/[. ]+$/, "");
+      return (n || "document") + ext;
+    }
+    async function dirSaveAtt(docKey, name, content, ext) {
+      var kind = /^nc-/.test(docKey)
+          ? "nc"
+          : /^an-/.test(docKey)
+            ? "analyse"
+            : "permis",
+        per = String(docKey).replace(/^(nc|an)-/, ""),
+        y = /^20\d\d/.test(per)
+          ? per.slice(0, 4)
+          : String(new Date().getFullYear()),
+        parts = [y].concat(DIR_SUB[kind]),
+        dir = await dirDir(parts, true),
+        clean = dirCleanName(name, ext);
+      // date de l'arrêt devant le nom, sauf si le nom commence déjà par une date
+      if (kind !== "nc" && !/^20\d\d[.\-]\d\d/.test(clean))
+        clean = per + " " + clean;
+      var blob = content instanceof Blob ? content : new Blob([content]),
+        stem = clean.slice(0, -ext.length);
+      for (var i = 1; i < 500; i++) {
+        var fn = i === 1 ? clean : stem + " (" + i + ")" + ext,
+          ex = null;
+        try {
+          ex = await (await dir.getFileHandle(fn)).getFile();
+        } catch (e) {
+          if (!(e && e.name === "NotFoundError")) throw e;
+        }
+        if (ex) {
+          if (ex.size === blob.size && (await sameBytes(ex, blob)))
+            return parts.concat(fn).join("/"); // déjà là, identique
+          if (ex.size) continue;
+        }
+        var w = await (
+          await dir.getFileHandle(fn, { create: true })
+        ).createWritable();
+        await w.write(blob);
+        await w.close();
+        return parts.concat(fn).join("/");
+      }
+      throw new Error("nom de fichier");
+    }
+    async function sameBytes(a, b) {
+      var x = new Uint8Array(await a.arrayBuffer()),
+        y = new Uint8Array(await b.arrayBuffer());
+      for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+      return x.length === y.length;
+    }
+    async function dirAttFile(path) {
+      return (await dirFile(path)).getFile();
+    }
+    // supprime le fichier s'il n'est plus utilisé par aucune fiche
+    async function dirRemoveAtt(path) {
+      var used = Object.keys(attach).some(function (k) {
+        var it = attach[k].items || {};
+        return Object.keys(it).some(function (id) {
+          return !it[id].removed && it[id].file === path;
+        });
+      });
+      if (used) return;
+      var p = path.split("/");
+      await (await dirDir(p.slice(0, -1))).removeEntry(p[p.length - 1]);
+    }
+    var attUrls = {};
+    // image du dossier : chargée une fois, puis affichée dans les vignettes en attente
+    function attUrl(path) {
+      if (attUrls[path]) return attUrls[path] === 1 ? "" : attUrls[path];
+      if (!dirHandle) return "";
+      attUrls[path] = 1;
+      dirAttFile(path)
+        .then(function (f) {
+          attUrls[path] = URL.createObjectURL(f);
+          document
+            .querySelectorAll("img[data-att-file]")
+            .forEach(function (im) {
+              if (im.dataset.attFile === path) im.src = attUrls[path];
+            });
+        })
+        .catch(function () {
+          delete attUrls[path];
+        });
+      return "";
+    }
+
+    // ---- copie mensuelle de la base production (Production et Soudeuse) ----
+    function dirTakeCopy(path, data) {
+      if (!/\/base-production-/.test(path)) return;
+      Object.keys(data.jours || {}).forEach(function (k) {
+        prodCopy[k] = data.jours[k];
+      });
+    }
+    // journées absentes de la base production connectée (années précédentes) : reprises de la copie
+    function pfMergeCopy() {
+      var ks = Object.keys(pfOwn).sort(),
+        a = ks[0],
+        b = ks[ks.length - 1];
+      prodFile = Object.assign({}, pfOwn);
+      Object.keys(prodCopy).forEach(function (k) {
+        if (!ks.length || k < a || k > b) prodFile[k] = prodCopy[k];
+      });
+    }
+    var copyBusy = false;
+    async function dirWriteCopies() {
+      if (copyBusy || !dirHandle || !dirWritable || dirLoading || dirEmpty)
+        return;
+      if (!Object.keys(pfOwn).length) return;
+      copyBusy = true;
+      try {
+        var M = {};
+        Object.keys(prodFile).forEach(function (k) {
+          var v = prodFile[k],
+            m = (M[k.slice(0, 7)] = M[k.slice(0, 7)] || { p: {}, s: {} });
+          m.p[k] = clone(v);
+          if (v.bLam != null || v.bSoud != null || v.bDef != null) {
+            var lam = v.bLam != null ? v.bLam : v.bDef;
+            m.s[k] = {
+              defournees: v.bDef == null ? null : v.bDef,
+              laminees: v.bLam == null ? null : v.bLam,
+              soudees: v.bSoud == null ? null : v.bSoud,
+              tauxMarche:
+                v.bSoud != null && lam > 0
+                  ? Math.round((v.bSoud / lam) * 1000) / 10
+                  : null,
+            };
+          }
+        });
+        for (var m of Object.keys(M).sort())
+          for (var x of [
+            ["baseprod", M[m].p],
+            ["soudeuse", M[m].s],
+          ]) {
+            var p = dirPath(x[0], m),
+              data = dirNorm({ jours: x[1] });
+            if (!data.jours) continue;
+            var cur = null;
+            try {
+              cur = await dirRead(p);
+            } catch (e) {
+              if (!(e && (e.message === "format" || e.name === "SyntaxError")))
+                throw e;
+            }
+            if (cur && eq(cur.data, data)) continue;
+            dirMod[p] = await dirWrite(p, data);
+          }
+      } catch (e) {
+        try {
+          console.error("Copie de la base production", e);
+        } catch (e2) {}
+      }
+      copyBusy = false;
+    }
+    // base_production_laminoir.json rangé dans le dossier de la base : connecté sans rien demander
+    async function dirPfAuto() {
+      if (!pfHandle && !pfStored)
+        try {
+          await pfConnect(await dirHandle.getFileHandle(PF_NAME), false);
+        } catch (e) {}
+      dirWriteCopies();
+    }
+
+    // ---- barre d'état et écran d'ouverture ----
+    function renderFileBar() {
+      renderGate();
+      var bar = $("fileBar");
+      if (mode !== "local") {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      if (!fsSupported) {
+        bar.innerHTML =
+          '<span class="pill late">Base locale</span> Pour utiliser la base commune du dossier partagé, ouvrez cette page avec <strong>Chrome</strong> ou <strong>Edge</strong>. Les données ne sont enregistrées que dans ce navigateur.';
+        return;
+      }
+      if (!dirHandle) {
+        bar.innerHTML =
+          '<span class="pill late">Base non connectée</span> ' +
+          (dirStored
+            ? "Dossier <strong>" +
+              esc(dirStored.name) +
+              '</strong> à rouvrir. <button class="btn sm primary" data-dir-reconnect>Ouvrir la base</button> <button class="btn sm" data-dir-open>Autre dossier…</button>'
+            : 'Choisissez une fois sur ce poste le dossier partagé qui contient les années (2026, 2027…). <button class="btn sm primary" data-dir-open>Choisir le dossier…</button>');
+        return;
+      }
+      var bad = Object.keys(dirBad),
+        adm = isAdmin(),
+        h =
+          '<span class="pill ok">Base commune</span> <strong>📁 ' +
+          esc(dirHandle.name) +
+          "</strong>" +
+          (dirWritable ? "" : ' <span class="pill a">lecture seule</span>') +
+          '<span class="muted">' +
+          (dirMsg
+            ? esc(dirMsg)
+            : dirErr
+              ? ""
+              : dirSaving || dirPending
+                ? "Enregistrement…"
+                : dirSavedAt
+                  ? "Enregistré à " + fmtDate(dirSavedAt).slice(11, 16)
+                  : "Ouverte") +
+          " · mise à jour automatique toutes les minutes</span>";
+      if (!dirMsg)
+        h += '<button class="btn sm" data-dir-open>Changer de dossier</button>';
+      if (dirErr)
+        h +=
+          '<div class="file-err"><span class="pill late">Non enregistré</span> ' +
+          esc(dirErr.path) +
+          ", dernier essai à " +
+          fmtDate(dirErr.at).slice(11, 19) +
+          " : " +
+          esc(fileErrText(dirErr)) +
+          ' Vos modifications sont gardées sur ce poste. <span class="muted">(' +
+          esc(dirErr.detail) +
+          ')</span> <button class="btn sm primary" data-dir-' +
+          (dirErr.kind === "perm"
+            ? "allow>Autoriser l'enregistrement"
+            : "retry>Réessayer maintenant") +
+          "</button></div>";
+      if (bad.length)
+        h +=
+          '<div class="file-err"><span class="pill late">Fichier illisible</span> ' +
+          esc(bad.join(", ")) +
+          ". Ses données ne sont pas affichées et il ne sera pas réécrit : restaurez-en une copie.</div>";
+      if (!dirMsg && dirEmpty && !dirLegacy.length)
+        h +=
+          '<div class="file-err"><span class="pill a">Dossier vide</span> Aucune donnée dans ce dossier. ' +
+          (adm
+            ? '<button class="btn sm primary" data-dir-import>Choisir l\'ancienne base JSON à répartir…</button>'
+            : "Un Admin doit d'abord y répartir l'ancienne base.") +
+          "</div>";
+      if (!dirMsg && dirLegacy.length && (dirEmpty || adm)) {
+        var names = dirLegacy
+          .map(function (l) {
+            return l.name;
+          })
+          .join(" et ");
+        h +=
+          '<div class="file-err"><span class="pill a">Ancienne base</span> ' +
+          (dirLegacy.some(function (l) {
+            return l.again;
+          })
+            ? esc(names) +
+              " a été modifié depuis la répartition : un poste utilise encore l'ancienne version de l'application. "
+            : esc(names) + " trouvé dans ce dossier. ") +
+          (adm
+            ? '<button class="btn sm primary" data-dir-migrate>' +
+              (dirEmpty
+                ? "Répartir dans les dossiers par année"
+                : "Ajouter ce qui manque") +
+              "</button>"
+            : "Un Admin doit se connecter pour le répartir.") +
+          "</div>";
+      }
+      bar.innerHTML = h;
+    }
+    // écran d'ouverture : évite de saisir sur un poste qui n'est pas relié à la base
+    var gateSkip = false;
+    function renderGate() {
+      var g = $("dirGate");
+      if (!g) return;
+      g.hidden = !(mode === "local" && fsSupported && !dirHandle && !gateSkip);
+      if (g.hidden) return;
+      g.innerHTML =
+        '<div class="dir-gate-box" role="dialog" aria-modal="true" aria-label="Ouvrir la base"><h2>' +
+        (dirStored ? "Ouvrir la base" : "Première ouverture sur ce poste") +
+        "</h2><p>" +
+        (dirStored
+          ? "Le navigateur demande l'accès au dossier <strong>" +
+            esc(dirStored.name) +
+            "</strong>. Choisissez « Autoriser à chaque visite » pour que l'ouverture soit ensuite automatique."
+          : "Choisissez le dossier partagé qui contient les années (2026, 2027…). C'est à faire une seule fois.") +
+        '</p><div class="row">' +
+        (dirStored
+          ? '<button class="btn primary" data-dir-reconnect>Ouvrir la base</button><button class="btn" data-dir-open>Autre dossier…</button>'
+          : '<button class="btn primary" data-dir-open>Choisir le dossier…</button>') +
+        '<button class="linkbtn" data-dir-skip>Continuer sans la base</button></div></div>';
+    }
+    document.addEventListener("click", function (e) {
+      var b =
+        e.target.closest &&
+        e.target.closest("#fileBar button, #dirGate button");
+      if (!b) return;
+      if (b.hasAttribute("data-dir-open")) dirPick();
+      else if (b.hasAttribute("data-dir-reconnect") && dirStored)
+        dirConnect(dirStored, true);
+      else if (b.hasAttribute("data-dir-allow")) dirAllowWrite();
+      else if (b.hasAttribute("data-dir-retry")) {
+        dirTries = 0;
+        dirFlush();
+      } else if (b.hasAttribute("data-dir-migrate"))
+        dirMigrate(dirLegacy.slice());
+      else if (b.hasAttribute("data-dir-import"))
+        legacyPickFiles().then(dirMigrate);
+      else if (b.hasAttribute("data-dir-skip")) {
+        gateSkip = true;
+        renderFileBar();
+      }
+    });
+    async function initFileBase() {
+      if (!fsSupported) {
+        renderFileBar();
+        return;
+      }
+      var hd = null;
+      try {
+        hd = await idb(function (s) {
+          return s.get("dirHandle");
+        });
+      } catch (e) {}
+      if (hd && typeof hd.queryPermission === "function") {
+        dirStored = hd;
+        // permission déjà accordée : ouverture automatique
+        try {
+          if ((await hd.queryPermission({ mode: "readwrite" })) === "granted")
+            await dirConnect(hd, false);
+        } catch (e) {}
+      }
+      renderFileBar();
+    }
+    // poignée du dossier mémorisée dans le navigateur (IndexedDB) pour la reconnexion
     function idb(fn) {
       return new Promise(function (res, rej) {
         try {
@@ -5082,586 +6060,6 @@
       }
       return null;
     }
-    async function connectFile(hd, ask) {
-      var perm = await ensurePerm(hd, ask);
-      if (!perm) {
-        toast("Accès au fichier refusé.");
-        return false;
-      }
-      var prev = fileHandle;
-      fileHandle = hd;
-      fileWritable = perm === "readwrite";
-      try {
-        var st = await readFileState();
-        ncMigrateFrom(st);
-        fileBase = st;
-        applyMain(clone(st));
-        if (ncHandle && ncHasData(st)) setTimeout(scheduleFileSave, 0);
-      } catch (e) {
-        fileHandle = prev;
-        toast(
-          e && e.message === "format"
-            ? "Ce fichier n'est pas une base d'arrêts (JSON exporté par l'application)."
-            : "Lecture du fichier impossible.",
-        );
-        renderFileBar();
-        return false;
-      }
-      idb(function (s) {
-        return s.put(hd, "fileHandle");
-      }).catch(function () {});
-      fileStoredName = hd.name;
-      ui.rangeSet = false;
-      clearInterval(filePollTimer);
-      filePollTimer = setInterval(pollFile, 60000);
-      refresh();
-      renderFileBar();
-      toast(
-        "Base commune ouverte : " +
-          hd.name +
-          (fileWritable ? "" : " (lecture seule)"),
-      );
-      return true;
-    }
-    async function pickFile() {
-      try {
-        // id : le navigateur rouvre directement le dernier dossier utilisé (le dossier partagé)
-        var opts = {
-          id: "arrets-base",
-          multiple: false,
-          types: [
-            {
-              description: "Base des arrêts (JSON)",
-              accept: { "application/json": [".json"] },
-            },
-          ],
-        };
-        if (storedHandle) opts.startIn = storedHandle;
-        var hs = await window.showOpenFilePicker(opts);
-        if (hs && hs[0]) {
-          if (
-            hs[0].name !== BASE_FILE_NAME &&
-            !confirm(
-              "Le fichier choisi s'appelle « " +
-                hs[0].name +
-                " » et non « " +
-                BASE_FILE_NAME +
-                " ». L'utiliser quand même comme base commune ?",
-            )
-          )
-            return;
-          if (await connectFile(hs[0], true)) storedHandle = hs[0];
-        }
-      } catch (e) {}
-    }
-    async function createFile() {
-      try {
-        var hd = await window.showSaveFilePicker({
-          suggestedName: "arrets-production-base.json",
-          types: [
-            {
-              description: "Base des arrêts (JSON)",
-              accept: { "application/json": [".json"] },
-            },
-          ],
-        });
-        var prev = fileHandle;
-        fileHandle = hd;
-        await writeFileState(snapshot());
-        fileHandle = prev;
-        await connectFile(hd, true);
-      } catch (e) {}
-    }
-    function renderFileBar() {
-      var bar = $("fileBar");
-      if (mode !== "local") {
-        bar.hidden = true;
-        return;
-      }
-      bar.hidden = false;
-      if (!fsSupported) {
-        bar.innerHTML =
-          '<span class="pill late">Base locale</span> Pour utiliser la base commune du dossier partagé, ouvrez cette page avec <strong>Chrome</strong> ou <strong>Edge</strong>. Les données ne sont enregistrées que dans ce navigateur.';
-        return;
-      }
-      if (fileHandle) {
-        bar.innerHTML =
-          '<span class="pill ok">Base commune</span> <strong>' +
-          esc(fileHandle.name) +
-          "</strong>" +
-          (fileWritable ? "" : ' <span class="pill a">lecture seule</span>') +
-          '<span class="muted">' +
-          (fileErr
-            ? ""
-            : fileSaving || filePending
-              ? "Enregistrement…"
-              : fileSavedAt
-                ? "Enregistré à " + fmtDate(fileSavedAt).slice(11, 16)
-                : "Ouverte") +
-          " · mise à jour automatique toutes les minutes</span>" +
-          '<button class="btn sm" data-file-open>Changer de fichier</button>' +
-          (fileErr
-            ? '<div class="file-err"><span class="pill late">Non enregistré</span> Dernier essai à ' +
-              fmtDate(fileErr.at).slice(11, 19) +
-              " : " +
-              esc(fileErrText(fileErr)) +
-              " Vos modifications sont gardées sur ce poste et seront enregistrées dès que possible." +
-              (fileErr.detail
-                ? ' <span class="muted">(' + esc(fileErr.detail) + ")</span>"
-                : "") +
-              ' <button class="btn sm primary" data-file-' +
-              (fileErr.kind === "perm"
-                ? "allow>Autoriser l'enregistrement"
-                : "retry>Réessayer maintenant") +
-              "</button></div>"
-            : "");
-        return;
-      }
-      bar.innerHTML = fileStoredName
-        ? '<span class="pill a">Base commune</span> <strong>' +
-          esc(fileStoredName) +
-          "</strong> : <strong>cliquez n'importe où dans la page</strong> pour la reconnecter (le navigateur demande l'accès une fois ; choisissez « Autoriser à chaque visite » pour que la connexion soit ensuite automatique)." +
-          ' <button class="btn sm primary" data-file-reconnect>Reconnecter</button> <button class="btn sm" data-file-open>Autre fichier…</button>'
-        : '<span class="pill late">Base non connectée</span> Première utilisation sur ce poste : ouvrez le fichier <strong>' +
-          BASE_FILE_NAME +
-          "</strong> situé dans le même dossier que cette page. Ce sera ensuite automatique." +
-          ' <button class="btn sm primary" data-file-open>Ouvrir ' +
-          BASE_FILE_NAME +
-          "…</button>";
-      bar.innerHTML += isAdmin()
-        ? ' <button class="btn sm" data-file-create>Créer une nouvelle base…</button>'
-        : "";
-    }
-    // ---------- Base des non conformes : second fichier JSON dans le dossier partagé ----------
-    // arrets-production-nc.json = {format: "arrets-production-nc", version: 1, nc, attach (fiches PDF "nc-…")}
-    // Une fois connectée sur un poste, les non conformes y sont recopiés puis retirés de la base commune.
-    var NC_FILE_NAME = "arrets-production-nc.json",
-      ncHandle = null,
-      ncWritable = false,
-      ncBase = null,
-      ncLastMod = 0,
-      ncSaving = false,
-      ncPending = false,
-      ncTimer = null,
-      ncSavedAt = null,
-      ncStoredName = null,
-      ncStoredHandle = null,
-      ncErr = null,
-      ncTries = 0;
-    function isNcAtt(k) {
-      return /^nc-/.test(k);
-    }
-    function ncPart(st) {
-      var a = {};
-      Object.keys(st.attach || {}).forEach(function (k) {
-        if (isNcAtt(k)) a[k] = st.attach[k];
-      });
-      return { nc: st.nc || {}, attach: a };
-    }
-    // contenu de la base commune : sans les non conformes quand leur base est connectée sur ce poste
-    function mainPart(st) {
-      if (!ncHandle) return st;
-      var o = Object.assign({}, st),
-        a = {};
-      Object.keys(st.attach || {}).forEach(function (k) {
-        if (!isNcAtt(k)) a[k] = st.attach[k];
-      });
-      o.attach = a;
-      o.nc = {};
-      return o;
-    }
-    // applique un état de la base commune sans toucher aux non conformes en mémoire
-    function applyMain(st) {
-      if (!ncHandle) return applyState(st);
-      var keep = ncPart(snapshot()),
-        s2 = Object.assign({}, st, {
-          nc: keep.nc,
-          attach: Object.assign({}, st.attach || {}, keep.attach),
-        });
-      applyState(s2);
-    }
-    function applyNcPart(p) {
-      var a = {};
-      Object.keys(attach || {}).forEach(function (k) {
-        if (!isNcAtt(k)) a[k] = attach[k];
-      });
-      nc = clone(p.nc || {});
-      attach = Object.assign(a, clone(p.attach || {}));
-    }
-    // non conformes encore présents dans la base commune (postes pas encore passés à la nouvelle version) :
-    // ajoutés à la base des non conformes, sans écraser ce qu'elle contient déjà
-    function ncMigrateFrom(st) {
-      if (!ncHandle || !st) return false;
-      var p = ncPart(st),
-        moved = false;
-      Object.keys(p.nc).forEach(function (m) {
-        var src = (p.nc[m] && p.nc[m].items) || {};
-        Object.keys(src).forEach(function (id) {
-          nc[m] = nc[m] || { items: {} };
-          nc[m].items = nc[m].items || {};
-          if (!nc[m].items[id]) {
-            nc[m].items[id] = clone(src[id]);
-            moved = true;
-          }
-        });
-      });
-      Object.keys(p.attach).forEach(function (k) {
-        if (!attach[k]) {
-          attach[k] = clone(p.attach[k]);
-          moved = true;
-        }
-      });
-      if (moved) scheduleNcSave();
-      return moved;
-    }
-    function ncHasData(st) {
-      var p = ncPart(st);
-      return Object.keys(p.nc).length > 0 || Object.keys(p.attach).length > 0;
-    }
-    async function readNcFile() {
-      var f = await ncHandle.getFile(),
-        text = await f.text();
-      ncLastMod = f.lastModified;
-      if (!text.trim()) return { nc: {}, attach: {} };
-      var d = JSON.parse(text);
-      if (d && d.format === "arrets-production-nc")
-        return { nc: d.nc || {}, attach: d.attach || {} };
-      throw new Error("format");
-    }
-    async function writeNcFile(p, hd) {
-      hd = hd || ncHandle;
-      var w = await hd.createWritable();
-      await w.write(
-        JSON.stringify({
-          format: "arrets-production-nc",
-          version: 1,
-          savedAt: new Date().toISOString(),
-          nc: p.nc || {},
-          attach: p.attach || {},
-        }),
-      );
-      await w.close();
-      ncLastMod = (await hd.getFile()).lastModified;
-    }
-    function scheduleNcSave() {
-      if (!ncHandle) return;
-      ncPending = true;
-      clearTimeout(ncTimer);
-      ncTimer = setTimeout(flushNc, 400);
-    }
-    async function flushNc() {
-      if (!ncHandle) return;
-      if (ncSaving) {
-        scheduleNcSave();
-        return;
-      }
-      ncSaving = true;
-      var mine = ncPart(snapshot());
-      try {
-        if (!ncWritable) throw { ro: true };
-        var theirs = await readNcFile(),
-          merged = merge3(ncBase, mine, theirs);
-        if (!eq(merged, theirs)) await writeNcFile(merged);
-        ncBase = merged;
-        var now = ncPart(snapshot());
-        if (!eq(now, mine)) {
-          applyNcPart(merge3(mine, now, merged));
-          scheduleNcSave();
-        } else {
-          applyNcPart(merged);
-          ncPending = false;
-        }
-        ncSavedAt = Date.now();
-        if (ncErr) toast("Base des non conformes : enregistrement rétabli.");
-        ncErr = null;
-        ncTries = 0;
-        saveLocalOnly();
-        refresh();
-      } catch (e) {
-        var fe = fileErrInfo(e);
-        try {
-          console.error("Enregistrement de la base des non conformes", e);
-        } catch (e2) {}
-        if (fe.kind === "ro" || fe.kind === "format") {
-          ncPending = false;
-          toast(
-            fe.kind === "ro"
-              ? "La base des non conformes est en lecture seule : modification non enregistrée."
-              : "Le fichier choisi n'est pas une base des non conformes.",
-          );
-        } else {
-          ncTries++;
-          ncErr = { kind: fe.kind, detail: fe.detail, at: Date.now() };
-          ncPending = true;
-          if (fe.kind !== "perm" && ncTries <= 3) {
-            clearTimeout(ncTimer);
-            ncTimer = setTimeout(flushNc, 1500 * ncTries);
-          }
-          if (ncTries === 1 || ncTries === 4 || fe.kind === "perm")
-            toast(
-              "Base des non conformes, enregistrement impossible : " +
-                fileErrText(fe).replace(
-                  fileHandle ? fileHandle.name : BASE_FILE_NAME,
-                  NC_FILE_NAME,
-                ),
-            );
-        }
-      }
-      ncSaving = false;
-      renderFileBar();
-      if (curTab === "nc") renderNcDbBar();
-    }
-    async function pollNc() {
-      if (!ncHandle || ncSaving) return;
-      if (ncErr && ncErr.kind !== "perm") {
-        flushNc();
-        return;
-      }
-      if (ncPending) return;
-      try {
-        var f = await ncHandle.getFile();
-        if (f.lastModified === ncLastMod) return;
-        var theirs = await readNcFile();
-        applyNcPart(merge3(ncBase, ncPart(snapshot()), theirs));
-        ncBase = theirs;
-        saveLocalOnly();
-        refresh();
-      } catch (e) {}
-    }
-    async function connectNc(hd, ask, creating) {
-      var perm = await ensurePerm(hd, ask);
-      if (!perm) {
-        toast("Accès au fichier des non conformes refusé.");
-        return false;
-      }
-      var theirs;
-      try {
-        ncHandle = hd;
-        ncWritable = perm === "readwrite";
-        theirs = creating ? { nc: {}, attach: {} } : await readNcFile();
-      } catch (e) {
-        ncHandle = null;
-        toast(
-          e && e.message === "format"
-            ? "Ce fichier n'est pas une base des non conformes (" +
-                NC_FILE_NAME +
-                ")."
-            : "Lecture de la base des non conformes impossible.",
-        );
-        renderNcDbBar();
-        return false;
-      }
-      // première connexion sur ce poste : les non conformes déjà connus (base commune / navigateur) sont ajoutés
-      var mine = ncPart(snapshot()),
-        merged = merge3({ nc: {}, attach: {} }, mine, theirs);
-      ncBase = theirs;
-      applyNcPart(merged);
-      idb(function (s) {
-        return s.put(hd, "ncHandle");
-      }).catch(function () {});
-      ncStoredName = hd.name;
-      ncStoredHandle = hd;
-      if (!eq(merged, theirs)) scheduleNcSave();
-      // les non conformes sont retirés de la base commune
-      if (fileHandle) scheduleFileSave();
-      saveLocalOnly();
-      refresh();
-      renderFileBar();
-      renderNcDbBar();
-      toast(
-        "Base des non conformes ouverte : " +
-          hd.name +
-          (ncWritable ? "" : " (lecture seule)"),
-      );
-      return true;
-    }
-    async function pickNc() {
-      try {
-        var opts = {
-          id: "arrets-base",
-          multiple: false,
-          types: [
-            {
-              description: "Base des non conformes (JSON)",
-              accept: { "application/json": [".json"] },
-            },
-          ],
-        };
-        if (ncStoredHandle || storedHandle)
-          opts.startIn = ncStoredHandle || storedHandle;
-        var hs = await window.showOpenFilePicker(opts);
-        if (hs && hs[0]) {
-          if (hs[0].name === BASE_FILE_NAME) {
-            toast(
-              "Ce fichier est la base commune des arrêts : choisissez " +
-                NC_FILE_NAME +
-                ".",
-            );
-            return;
-          }
-          await connectNc(hs[0], true);
-        }
-      } catch (e) {}
-    }
-    async function createNc() {
-      try {
-        var opts = {
-          id: "arrets-base",
-          suggestedName: NC_FILE_NAME,
-          types: [
-            {
-              description: "Base des non conformes (JSON)",
-              accept: { "application/json": [".json"] },
-            },
-          ],
-        };
-        if (storedHandle) opts.startIn = storedHandle;
-        var hd = await window.showSaveFilePicker(opts);
-        await writeNcFile({ nc: {}, attach: {} }, hd);
-        await connectNc(hd, true);
-      } catch (e) {}
-    }
-    async function ncAllowWrite() {
-      if (!ncHandle) return;
-      try {
-        ncWritable =
-          (await ncHandle.requestPermission({ mode: "readwrite" })) ===
-          "granted";
-      } catch (e) {}
-      if (!ncWritable) {
-        toast("Autorisation d'écriture refusée par le navigateur.");
-        return;
-      }
-      ncTries = 0;
-      flushNc();
-    }
-    function renderNcDbBar() {
-      var bar = $("ncDbBar");
-      if (!bar) return;
-      if (mode !== "local" || !fsSupported) {
-        bar.hidden = true;
-        return;
-      }
-      bar.hidden = false;
-      if (ncHandle) {
-        bar.innerHTML =
-          '<span class="pill ok">Base des non conformes</span> <strong>' +
-          esc(ncHandle.name) +
-          "</strong>" +
-          (ncWritable ? "" : ' <span class="pill a">lecture seule</span>') +
-          ' <span class="muted">' +
-          (ncErr
-            ? ""
-            : ncSaving || ncPending
-              ? "Enregistrement…"
-              : ncSavedAt
-                ? "Enregistrée à " + fmtDate(ncSavedAt).slice(11, 16)
-                : "Ouverte") +
-          "</span>" +
-          (ncErr
-            ? '<div class="file-err"><span class="pill late">Non enregistré</span> ' +
-              esc(
-                fileErrText(ncErr).replace(
-                  fileHandle ? fileHandle.name : BASE_FILE_NAME,
-                  NC_FILE_NAME,
-                ),
-              ) +
-              (ncErr.detail
-                ? ' <span class="muted">(' + esc(ncErr.detail) + ")</span>"
-                : "") +
-              ' <button class="btn sm primary" data-nc-' +
-              (ncErr.kind === "perm"
-                ? "allow>Autoriser l'enregistrement"
-                : "retry>Réessayer maintenant") +
-              "</button></div>"
-            : "");
-        return;
-      }
-      bar.innerHTML = ncStoredName
-        ? '<span class="pill a">Base des non conformes</span> <strong>' +
-          esc(ncStoredName) +
-          '</strong> à reconnecter. <button class="btn sm primary" data-nc-reconnect>Reconnecter</button> <button class="btn sm" data-nc-open>Autre fichier…</button>'
-        : '<span class="pill late">Base des non conformes non connectée</span> Les non conformes et leurs fiches PDF ont leur propre fichier <strong>' +
-          NC_FILE_NAME +
-          "</strong>, dans le même dossier que la base commune. Ouvrez-le une fois sur ce poste (ou créez-le s'il n'existe pas encore) : les non conformes y seront rangés et retirés de la base commune." +
-          ' <button class="btn sm primary" data-nc-open>Ouvrir ' +
-          NC_FILE_NAME +
-          '…</button> <button class="btn sm" data-nc-create>Créer ' +
-          NC_FILE_NAME +
-          "…</button>";
-    }
-    async function initNcBase() {
-      renderNcDbBar();
-      if (!fsSupported) return;
-      var hd = null;
-      try {
-        hd = await idb(function (s) {
-          return s.get("ncHandle");
-        });
-      } catch (e) {}
-      if (!hd || typeof hd.queryPermission !== "function") return;
-      ncStoredName = hd.name;
-      ncStoredHandle = hd;
-      if (await ensurePerm(hd, false)) await connectNc(hd, false);
-      else {
-        renderNcDbBar();
-        var once = function (e) {
-          if (ncHandle || (e.target.closest && e.target.closest("#ncDbBar"))) {
-            if (ncHandle) document.removeEventListener("click", once, true);
-            return;
-          }
-          document.removeEventListener("click", once, true);
-          connectNc(hd, true);
-        };
-        document.addEventListener("click", once, true);
-      }
-    }
-    setInterval(pollNc, 60000);
-    $("ncDbBar").addEventListener("click", function (e) {
-      var b = e.target.closest("button");
-      if (!b) return;
-      if (b.hasAttribute("data-nc-open")) pickNc();
-      else if (b.hasAttribute("data-nc-create")) createNc();
-      else if (b.hasAttribute("data-nc-reconnect") && ncStoredHandle)
-        connectNc(ncStoredHandle, true);
-      else if (b.hasAttribute("data-nc-allow")) ncAllowWrite();
-      else if (b.hasAttribute("data-nc-retry")) {
-        ncTries = 0;
-        flushNc();
-      }
-    });
-    async function initFileBase() {
-      renderFileBar();
-      if (!fsSupported) return;
-      var hd = null;
-      try {
-        hd = await idb(function (s) {
-          return s.get("fileHandle");
-        });
-      } catch (e) {}
-      if (!hd || typeof hd.queryPermission !== "function") return; // connexion mémorisée absente ou invalide
-      fileStoredName = hd.name;
-      storedHandle = hd;
-      if (await ensurePerm(hd, false)) await connectFile(hd, false);
-      else {
-        renderFileBar();
-        // reconnexion au premier clic dans la page (le navigateur exige un geste de l'utilisateur)
-        var once = function (e) {
-          if (
-            fileHandle ||
-            (e.target.closest && e.target.closest("#fileBar"))
-          ) {
-            if (fileHandle) document.removeEventListener("click", once, true);
-            return;
-          }
-          document.removeEventListener("click", once, true);
-          connectFile(hd, true);
-        };
-        document.addEventListener("click", once, true);
-      }
-    }
-    var storedHandle = null,
-      BASE_FILE_NAME = "arrets-production-base.json";
     function loadLocal() {
       try {
         var d = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
@@ -5983,7 +6381,7 @@
     function attachGet(key) {
       var k = String(key).split("|"),
         a = attach[k[0]] && attach[k[0]].items && attach[k[0]].items[k[1]];
-      return a && !a.removed && (a.asset || a.data) ? a : null;
+      return a && !a.removed && (a.asset || a.file || a.data) ? a : null;
     }
     function attachOf(s) {
       return attachGet(attKey(s));
@@ -5992,7 +6390,11 @@
       return /^an-/.test(String(key));
     }
     function attSrc(a) {
-      return a.asset ? "/_blob/" + a.asset : a.data;
+      return a.asset
+        ? "/_blob/" + a.asset
+        : a.data ||
+            attUrl(a.file) ||
+            "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     }
     function attBlock(key, label, dropLabel) {
       var a = attachGet(key),
@@ -6003,7 +6405,9 @@
           esc(key) +
           '" title="' +
           esc(a.name || "Image") +
-          '"><img src="' +
+          '"><img data-att-file="' +
+          esc(a.file || "") +
+          '" src="' +
           esc(attSrc(a)) +
           '" alt="" /> ' +
           label +
@@ -6101,16 +6505,6 @@
       }
       return assetsNs;
     }
-    function readDataURL(file) {
-      return new Promise(function (res, rej) {
-        var r = new FileReader();
-        r.onload = function () {
-          res(r.result);
-        };
-        r.onerror = rej;
-        r.readAsDataURL(file);
-      });
-    }
     async function attachPdf(key, file) {
       var k = String(key).split("|");
       if (!k[1] || !canClose() || !file) return;
@@ -6127,6 +6521,14 @@
         !(file.type === "application/pdf" || /\.pdf$/i.test(file.name))
       ) {
         toast("Seuls les fichiers PDF sont acceptés.");
+        return;
+      }
+      if (mode === "local" && (!dirHandle || !dirWritable || dirEmpty)) {
+        toast(
+          dirHandle
+            ? "Dépôt impossible : le dossier de la base n'est pas prêt en écriture."
+            : "Ouvrez d'abord la base (dossier partagé) : le fichier y est rangé.",
+        );
         return;
       }
       var part = {
@@ -6154,7 +6556,8 @@
             part.asset = upI.id;
             part.data = null;
           } else {
-            part.data = await readDataURL(file);
+            part.file = await dirSaveAtt(k[0], file.name, file, ".jpg");
+            part.data = null;
             part.asset = null;
           }
           await writeItem(k[0], k[1], part, "attach");
@@ -6179,11 +6582,12 @@
           part.asset = up.id;
           part.data = null;
         } else {
-          if (file.size > 8 * 1024 * 1024) {
-            toast("PDF trop volumineux (8 Mo maximum avec le fichier JSON).");
+          if (file.size > 50 * 1024 * 1024) {
+            toast("PDF trop volumineux (50 Mo maximum).");
             return;
           }
-          part.data = await readDataURL(file);
+          part.file = await dirSaveAtt(k[0], file.name, file, ".pdf");
+          part.data = null;
           part.asset = null;
         }
         await writeItem(k[0], k[1], part, "attach");
@@ -6207,12 +6611,36 @@
       var k = String(key).split("|"),
         a = attachGet(key);
       if (!a || !canClose()) return;
+      var gone = a.file;
+      if (
+        gone &&
+        !confirm(
+          "Retirer « " +
+            (a.name || "ce fichier") +
+            " » ? Il sera supprimé du dossier.",
+        )
+      )
+        return;
       await writeItem(
         k[0],
         k[1],
-        { removed: true, asset: null, data: null, by: myId, at: Date.now() },
+        {
+          removed: true,
+          asset: null,
+          data: null,
+          file: null,
+          by: myId,
+          at: Date.now(),
+        },
         "attach",
       );
+      if (gone && dirHandle) {
+        // la fiche d'abord, le fichier ensuite : jamais de fiche qui pointe vers un fichier absent
+        await dirFlush();
+        if (!dirErr && !dirDirty().paths.length)
+          await dirRemoveAtt(gone).catch(function () {});
+        delete attUrls[gone];
+      }
       if (a.asset) {
         var as = await getAssets();
         if (as) as.delete(a.asset).catch(function () {});
@@ -6220,14 +6648,16 @@
       if (mode === "local") refresh();
       toast(isImgKey(key) ? "Analyse retirée" : "PDF retiré");
     }
-    function openPdf(key) {
+    async function openPdf(key) {
       var a = attachGet(key);
       if (!a) return;
       if (isImgKey(key)) {
         var lb = document.createElement("div");
         lb.className = "img-lb";
         lb.innerHTML =
-          '<img src="' +
+          '<img data-att-file="' +
+          esc(a.file || "") +
+          '" src="' +
           esc(attSrc(a)) +
           '" alt="Analyse" /><div class="img-lb-bar">' +
           esc(a.name || "Analyse") +
@@ -6249,13 +6679,10 @@
         return;
       }
       try {
-        var parts = a.data.split(","),
-          bin = atob(parts[1]),
-          buf = new Uint8Array(bin.length);
-        for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-        var url = URL.createObjectURL(
-          new Blob([buf], { type: "application/pdf" }),
-        );
+        var blob = a.file
+          ? new Blob([await dirAttFile(a.file)], { type: "application/pdf" })
+          : new Blob([dataBytes(a.data)], { type: "application/pdf" });
+        var url = URL.createObjectURL(blob);
         var w = window.open(url, "_blank");
         if (!w) {
           var l = document.createElement("a");
@@ -6269,7 +6696,11 @@
           URL.revokeObjectURL(url);
         }, 60000);
       } catch (e) {
-        toast("Ouverture du PDF impossible.");
+        toast(
+          e && e.name === "NotFoundError"
+            ? "PDF introuvable dans le dossier : " + a.file
+            : "Ouverture du PDF impossible.",
+        );
       }
     }
     var attPicker = document.createElement("input");
@@ -6787,11 +7218,11 @@
         mode === "db"
           ? "Base partagée"
           : mode === "local"
-            ? fileHandle
-              ? "Base commune : " + fileHandle.name
+            ? dirHandle
+              ? "Base commune : " + dirHandle.name
               : "Base locale (ce navigateur)"
             : "Connexion…";
-      if (mode === "local" && fileHandle) sync.className = "sync on";
+      if (mode === "local" && dirHandle) sync.className = "sync on";
       var rb = $("roleBadge");
       rb.hidden = mode === "pending";
       rb.className = "role " + role;
@@ -6837,7 +7268,7 @@
       $("btnLogin").textContent =
         unlocked === "user" ? "Passer en Admin" : "Se connecter";
       $("btnLogout").hidden = mode === "pending" || unlocked === "viewer";
-      if (mode === "local" && !fileHandle) renderFileBar();
+      if (mode === "local") renderFileBar();
       ["btnCopyAv", "btnCopyRex"].forEach(function (id) {
         $(id).hidden = !canExport();
       });
@@ -7524,7 +7955,8 @@
     var pdEditing = false;
     // ---------- Base production laminoir (fichier JSON externe, lecture seule) ----------
     // rapports[] : dateDebut (journée 8h → 8h), heuresProduction, lignes[{diam, long, tonnes, qualite}]
-    var prodFile = {},
+    var prodFile = {}, // journées affichées : base connectée + copie du dossier
+      pfOwn = {}, // journées lues dans la base production connectée
       pfHandle = null,
       pfStored = null,
       pfName = "",
@@ -7600,8 +8032,10 @@
     async function pfRead() {
       var f = await pfHandle.getFile();
       pfLast = f.lastModified;
-      prodFile = parseProdFile(await f.text());
+      pfOwn = parseProdFile(await f.text());
+      pfMergeCopy();
       pfAt = Date.now();
+      dirWriteCopies();
     }
     async function pfConnect(hd, ask) {
       var ok = (await hd.queryPermission({ mode: "read" })) === "granted";
@@ -7642,7 +8076,7 @@
       refresh();
       toast(
         "Base production connectée : " +
-          Object.keys(prodFile).length +
+          Object.keys(pfOwn).length +
           " journée(s)",
       );
       return true;
@@ -10161,7 +10595,6 @@
       );
     }
     function renderNC() {
-      renderNcDbBar();
       var ae = document.activeElement;
       var editing =
         ae &&
@@ -21317,7 +21750,7 @@
     // efface uniquement les données de cette application dans ce navigateur, puis recharge la page
     function hasUnsharedLocalData() {
       return (
-        mode === "local" && !fileHandle && Object.keys(days || {}).length > 0
+        mode === "local" && !dirHandle && Object.keys(days || {}).length > 0
       );
     }
     async function resetPoste() {
@@ -21326,20 +21759,23 @@
         "• les connexions mémorisées à la base commune et à la base production,\n" +
         "• la connexion en cours (profil) et les préférences d'affichage,\n" +
         "• les données en cache de l'application.\n\n" +
-        "La base commune (fichier JSON du dossier partagé) n'est pas modifiée. Après rechargement, il faudra rouvrir arrets-production-base.json.";
+        "La base commune (dossier partagé) n'est pas modifiée. Après rechargement, il faudra rechoisir ce dossier.";
       if (hasUnsharedLocalData())
         msg +=
           "\n\n⚠ Ce poste n'est pas connecté à la base commune : les données saisies sur ce poste seulement seront perdues. Exportez-les d'abord si besoin (« Exporter la base JSON »).";
+      if (dirHandle && dirErr)
+        msg +=
+          "\n\n⚠ Des modifications de ce poste n'ont pas encore pu être enregistrées dans le dossier : elles seront perdues.";
       if (!confirm(msg)) return;
-      if (fileHandle && (fileSaving || filePending)) {
+      if (dirHandle && (dirSaving || dirPending)) {
         toast("Enregistrement en cours, patientez…");
-        for (var i = 0; i < 20 && (fileSaving || filePending); i++)
+        for (var i = 0; i < 40 && (dirSaving || dirPending); i++)
           await new Promise(function (r) {
             setTimeout(r, 250);
           });
       }
       try {
-        clearInterval(filePollTimer);
+        clearInterval(dirPollTimer);
         clearInterval(pfTimer);
       } catch (e) {}
       try {
@@ -21495,19 +21931,6 @@
       renderPreview();
     });
     $("btnImport").addEventListener("click", doImport);
-    $("fileBar").addEventListener("click", function (e) {
-      var b = e.target.closest("button");
-      if (!b) return;
-      if (b.hasAttribute("data-file-open")) pickFile();
-      else if (b.hasAttribute("data-file-create")) createFile();
-      else if (b.hasAttribute("data-file-reconnect") && storedHandle)
-        connectFile(storedHandle, true);
-      else if (b.hasAttribute("data-file-allow")) fileAllowWrite();
-      else if (b.hasAttribute("data-file-retry")) {
-        fileTries = 0;
-        flushFile();
-      }
-    });
     $("btnLogin").addEventListener("click", function () {
       $("loginPanel").hidden = false;
       $("loginMsg").textContent = "";
@@ -22476,7 +22899,6 @@
       loadLocal();
       refresh();
       initFileBase();
-      initNcBase();
       initProdFile();
     }
     async function init() {
