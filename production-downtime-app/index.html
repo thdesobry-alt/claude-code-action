@@ -2348,7 +2348,7 @@
     </button>
     <button role="tab" data-tab="prod" aria-selected="false">Production</button>
     <button role="tab" data-tab="energie" aria-selected="false">
-      Saisie énergie
+      Saisie gaz et électricité
     </button>
     <button role="tab" data-tab="gazelec" aria-selected="false">
       Gaz et Électricité
@@ -2400,7 +2400,7 @@
       Analyse Pareto Machine
     </button>
     <button role="tab" data-tab="actions" aria-selected="false">
-      Saisie des actions / REX
+      Modifier les actions / REX
     </button>
     <button role="tab" data-tab="actview" aria-selected="false">Actions</button>
     <button role="tab" data-tab="rex" aria-selected="false">REX</button>
@@ -2725,7 +2725,7 @@
     <div class="panel stack">
       <div class="row" style="justify-content: space-between">
         <div>
-          <h2>Saisie des actions / REX</h2>
+          <h2>Modifier les actions / REX</h2>
           <p class="hint" id="actHint">
             Tous les arrêts de la période et des filtres sélectionnés. Type
             d'action, Action, Pilote et Délai sont enregistrés automatiquement
@@ -2925,7 +2925,7 @@
     <div class="panel stack">
       <div class="row" style="justify-content: space-between">
         <div>
-          <h2>Saisie énergie</h2>
+          <h2>Saisie gaz et électricité</h2>
           <p class="hint">
             Une ligne par journée de production (8h à 8h le lendemain). Les
             ratios par tonne utilisent la production saisie dans le menu
@@ -3916,6 +3916,9 @@
               autocomplete="off"
               style="width: 220px"
           /></label>
+          <button class="btn" id="btnEditActs" data-go-tab="actions" hidden>
+            Modifier les actions / REX
+          </button>
           <button class="btn" id="btnCopyAv">Copier pour Excel</button>
         </div>
       </div>
@@ -3933,8 +3936,8 @@
           <p class="hint">
             Tous les REX, toutes périodes confondues, selon les filtres
             diamètre, type d'arrêt et machine, avec leurs actions. Les Admin
-            peuvent modifier un REX directement ici ou depuis l'onglet Saisie
-            des actions / REX.
+            peuvent modifier un REX directement ici ou depuis Suivi › Actions ›
+            « Modifier les actions / REX ».
           </p>
         </div>
         <div class="row">
@@ -4624,7 +4627,7 @@
     var isAdmin = function () {
       return role === "admin";
     };
-    // actions et REX : Admin, et profils ayant le menu Saisie > Actions / REX
+    // actions et REX : Admin, et profils ayant le droit « Actions / REX »
     var canWriteActions = function () {
       return role === "admin" || hasExtra("actions");
     };
@@ -7693,6 +7696,7 @@
       document.querySelectorAll("nav.tabs [data-tab]").forEach(function (b) {
         b.hidden = !canSee(b.dataset.tab);
       });
+      $("btnEditActs").hidden = !canWriteActions();
       $("crEau").hidden = !canSee("eau");
       $("crFard").hidden = !canSee("fpoids");
       $("crChauffe").hidden = !canSee("canalyse");
@@ -12932,7 +12936,7 @@
           : "") +
         "</p>" +
         (er.gp == null && er.ep == null
-          ? '<p class="muted" style="margin-top: 6px">Énergie de la journée non saisie (menu Énergie).</p>'
+          ? '<p class="muted" style="margin-top: 6px">Énergie de la journée non saisie (Saisie › Énergie › Gaz et Électricité).</p>'
           : "");
       // 3. Production
       box.innerHTML =
@@ -15510,7 +15514,7 @@
             ? "Chargement de la base…"
             : withRex.length
               ? "Aucun REX ne correspond à cette recherche."
-              : "Aucun REX avec ces filtres. Saisissez-en un depuis l'onglet Saisie des actions / REX.") +
+              : "Aucun REX avec ces filtres. Créez-en un sur un arrêt depuis le CR journalier ou l'Analyse Pareto Machine.") +
           "</div>";
         return;
       }
@@ -20348,7 +20352,9 @@
         $("etChart").innerHTML = "";
         $("etTable").innerHTML =
           '<div class="empty">Aucune statistique robot enregistrée pour ce mois.' +
-          (canEtiq() ? " Collez le relevé dans Saisie › Étiquette." : "") +
+          (canEtiq()
+            ? " Collez le relevé dans Saisie › Process › Étiquette."
+            : "") +
           "</div>";
         return;
       }
@@ -21477,7 +21483,7 @@
       if (!(ae && ae.id === "eaDay")) $("eaDay").value = k;
       if (!names.length) {
         $("eaSub").textContent =
-          "Aucune donnée : déposez les exports dans Saisie › Station d'eau.";
+          "Aucune donnée : déposez les exports dans Saisie › Énergie › Station d'eau.";
         $("eaTiles").innerHTML = "";
         $("eaChart").innerHTML = "";
         $("eaCorr").textContent = "";
@@ -22028,48 +22034,59 @@
     var HOME_MENU = [
       [
         "Saisie",
+        null,
         [
           [
-            "saisie",
-            "Arrêts",
-            "Coller l'extraction des arrêts, modifier un arrêt, historique des imports, tables de codes",
-          ],
-          ["prog", "Programme laminage", "Diamètre laminé par période"],
-          [
-            "prod",
             "Production",
-            "Tonnes et temps d'ouverture par jour, taux de marche, productivité",
+            [
+              [
+                "prod",
+                "Production",
+                "Tonnes et temps d'ouverture par jour, taux de marche, productivité",
+              ],
+              [
+                "nc",
+                "Non conformes",
+                "Fardeaux non conformes : saisie, copier-coller, fiches PDF",
+              ],
+            ],
           ],
           [
-            "energie",
             "Énergie",
-            "Gaz et électricité par jour, production et maintien",
+            [
+              [
+                "energie",
+                "Gaz et Électricité",
+                "Gaz et électricité par jour, production et maintien",
+              ],
+              [
+                "eausaisie",
+                "Station d'eau",
+                "Déposer les exports de la station d'eau, relevés manquants",
+              ],
+            ],
           ],
           [
-            "eausaisie",
-            "Station d'eau",
-            "Déposer les exports de la station d'eau, relevés manquants",
-          ],
-          [
-            "nc",
-            "Non conformes",
-            "Fardeaux non conformes : saisie, copier-coller, fiches PDF",
-          ],
-          ["etsaisie", "Étiquette", "Coller les statistiques robot ALPA"],
-          [
-            "fsaisie",
-            "Poids des fardeaux",
-            "Déposer la liste fardeaux ALPA, fardeaux classés par poids",
-          ],
-          [
-            "csaisie",
-            "Chauffe billettes",
-            "Déposer la liste ALPA des billettes défournées (températures)",
-          ],
-          [
-            "actions",
-            "Actions / REX",
-            "Créer et modifier les actions et les REX par arrêt",
+            "Process",
+            [
+              [
+                "saisie",
+                "Arrêts",
+                "Coller l'extraction des arrêts, modifier un arrêt, historique des imports, tables de codes",
+              ],
+              ["prog", "Programme laminage", "Diamètre laminé par période"],
+              ["etsaisie", "Étiquette", "Coller les statistiques robot ALPA"],
+              [
+                "fsaisie",
+                "Poids des fardeaux",
+                "Déposer la liste fardeaux ALPA, fardeaux classés par poids",
+              ],
+              [
+                "csaisie",
+                "Chauffe billettes",
+                "Déposer la liste ALPA des billettes défournées (températures)",
+              ],
+            ],
           ],
         ],
       ],
@@ -22390,6 +22407,8 @@
             add(g[0] + " · " + sg[0], sg[1]);
           });
       });
+      // droit sans menu : création depuis le CR et le Pareto, modification depuis Suivi › Actions
+      add("Droits", [["actions", "Créer et modifier les actions / REX", ""]]);
       return out;
     }
     function prMenuNames(x) {
@@ -22526,11 +22545,20 @@
               esc(it[1]) +
               "</strong>" +
               ' <span class="muted">· ' +
-              (MENU_EDIT[it[0]] ? "saisie et consultation" : "consultation") +
+              (it[0] === "actions"
+                ? "depuis le CR journalier, le Pareto Machine et Suivi › Actions"
+                : MENU_EDIT[it[0]]
+                  ? "saisie et consultation"
+                  : "consultation") +
               '</span></span><div class="seg" role="group" aria-label="' +
               esc(g[0] + " : " + it[1]) +
               '">' +
               PR_LEVELS.map(function (l, n) {
+                if (it[0] === "actions") {
+                  if (n === 2) return "";
+                  if (n && v) v = 1;
+                  l = n ? "Oui" : "Non";
+                }
                 return (
                   '<button type="button" data-pr-menu="' +
                   it[0] +
