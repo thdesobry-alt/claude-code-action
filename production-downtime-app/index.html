@@ -5608,7 +5608,10 @@
         Object.keys(target.attach).forEach(function (k) {
           var it = (target.attach[k] && target.attach[k].items) || {};
           Object.keys(it).forEach(function (id) {
-            if (it[id].data) todo.push([k, it[id]]);
+            if (!it[id].data) return;
+            var dd = target.days[k.replace(/^an-/, "")],
+              st = dd && dd.stops && dd.stops[id];
+            todo.push([k, it[id], st && st.start]);
           });
         });
         for (var t of todo) {
@@ -5620,7 +5623,9 @@
             a.name || "document",
             bytes,
             /^data:image/.test(a.data) ? ".jpg" : ".pdf",
+            t[2],
           );
+          attRename(a);
           a.size = bytes.length;
           a.data = null;
         }
@@ -5720,7 +5725,15 @@
         .replace(/[. ]+$/, "");
       return (n || "document") + ext;
     }
-    async function dirSaveAtt(docKey, name, content, ext) {
+    // nom des autorisations de travail et des analyses : date et heure de l'arrêt
+    function attStopName(start, ext) {
+      var d = fmtDate(start);
+      return (
+        dayKey(start) + " " + d.slice(11, 13) + "h" + d.slice(14, 16) + ext
+      );
+    }
+    // start : début de l'arrêt (sans objet pour les fiches de non-conformité)
+    async function dirSaveAtt(docKey, name, content, ext, start) {
       var kind = /^nc-/.test(docKey)
           ? "nc"
           : /^an-/.test(docKey)
@@ -5733,8 +5746,8 @@
         parts = [y].concat(DIR_SUB[kind]),
         dir = await dirDir(parts, true),
         clean = dirCleanName(name, ext);
-      // date de l'arrêt devant le nom, sauf si le nom commence déjà par une date
-      if (kind !== "nc" && !/^20\d\d[.\-]\d\d/.test(clean))
+      if (kind !== "nc" && start) clean = attStopName(start, ext);
+      else if (kind !== "nc" && !/^20\d\d[.\-]\d\d/.test(clean))
         clean = per + " " + clean;
       var blob = content instanceof Blob ? content : new Blob([content]),
         stem = clean.slice(0, -ext.length);
@@ -5760,6 +5773,61 @@
       }
       throw new Error("nom de fichier");
     }
+    // le nom affiché suit le nom du fichier ; le nom d'origine est gardé dans orig
+    function attRename(a) {
+      var n = a.file.split("/").pop();
+      if (a.name && a.name !== n && !a.orig) a.orig = a.name;
+      a.name = n;
+    }
+    // l'arrêt change de date ou d'heure : ses pièces jointes suivent
+    async function attFollow(old, next) {
+      var newDay = dayKey(next.start);
+      for (var pre of ["", "an-"]) {
+        var a = attachGet(pre + old.day + "|" + old.id);
+        if (!a) continue;
+        var part = clone(a),
+          from = null;
+        if (a.file && dirHandle) {
+          var ext = a.file.slice(a.file.lastIndexOf("."));
+          if (attStopName(old.start, ext) !== attStopName(next.start, ext))
+            try {
+              part.file = await dirSaveAtt(
+                pre + newDay,
+                a.name,
+                await dirAttFile(a.file),
+                ext,
+                next.start,
+              );
+              attRename(part);
+              if (part.file !== a.file) from = a.file;
+            } catch (e) {
+              part.file = a.file; // renommage impossible : l'ancien fichier reste utilisé
+            }
+        }
+        if (newDay === old.day && !from) continue;
+        await writeItem(pre + newDay, old.id, part, "attach");
+        if (newDay !== old.day)
+          await writeItem(
+            pre + old.day,
+            old.id,
+            {
+              removed: true,
+              asset: null,
+              data: null,
+              file: null,
+              by: myId,
+              at: Date.now(),
+            },
+            "attach",
+          );
+        if (from) {
+          await dirFlush();
+          if (!dirErr && !dirDirty().paths.length)
+            await dirRemoveAtt(from).catch(function () {});
+        }
+      }
+      if (mode === "local") refresh();
+    }
     async function sameBytes(a, b) {
       var x = new Uint8Array(await a.arrayBuffer()),
         y = new Uint8Array(await b.arrayBuffer());
@@ -5783,21 +5851,22 @@
     }
     var attUrls = {};
     // image du dossier : chargée une fois, puis affichée dans les vignettes en attente
-    function attUrl(path) {
-      if (attUrls[path]) return attUrls[path] === 1 ? "" : attUrls[path];
+    function attUrl(path, at) {
+      var key = path + "|" + at;
+      if (attUrls[key]) return attUrls[key] === 1 ? "" : attUrls[key];
       if (!dirHandle) return "";
-      attUrls[path] = 1;
+      attUrls[key] = 1;
       dirAttFile(path)
         .then(function (f) {
-          attUrls[path] = URL.createObjectURL(f);
+          attUrls[key] = URL.createObjectURL(f);
           document
             .querySelectorAll("img[data-att-file]")
             .forEach(function (im) {
-              if (im.dataset.attFile === path) im.src = attUrls[path];
+              if (im.dataset.attFile === key) im.src = attUrls[key];
             });
         })
         .catch(function () {
-          delete attUrls[path];
+          delete attUrls[key];
         });
       return "";
     }
@@ -6415,7 +6484,7 @@
       return a.asset
         ? "/_blob/" + a.asset
         : a.data ||
-            attUrl(a.file) ||
+            attUrl(a.file, a.at) ||
             "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     }
     function attBlock(key, label, dropLabel) {
@@ -6428,7 +6497,7 @@
           '" title="' +
           esc(a.name || "Image") +
           '"><img data-att-file="' +
-          esc(a.file || "") +
+          esc(a.file ? a.file + "|" + a.at : "") +
           '" src="' +
           esc(attSrc(a)) +
           '" alt="" /> ' +
@@ -6527,6 +6596,11 @@
       }
       return assetsNs;
     }
+    function attStart(k) {
+      var d = days[k[0].replace(/^an-/, "")],
+        s = d && d.stops && d.stops[k[1]];
+      return s ? s.start : null;
+    }
     async function attachPdf(key, file) {
       var k = String(key).split("|");
       if (!k[1] || !canClose() || !file) return;
@@ -6578,7 +6652,14 @@
             part.asset = upI.id;
             part.data = null;
           } else {
-            part.file = await dirSaveAtt(k[0], file.name, file, ".jpg");
+            part.file = await dirSaveAtt(
+              k[0],
+              file.name,
+              file,
+              ".jpg",
+              attStart(k),
+            );
+            attRename(part);
             part.data = null;
             part.asset = null;
           }
@@ -6608,7 +6689,14 @@
             toast("PDF trop volumineux (50 Mo maximum).");
             return;
           }
-          part.file = await dirSaveAtt(k[0], file.name, file, ".pdf");
+          part.file = await dirSaveAtt(
+            k[0],
+            file.name,
+            file,
+            ".pdf",
+            attStart(k),
+          );
+          attRename(part);
           part.data = null;
           part.asset = null;
         }
@@ -6661,7 +6749,6 @@
         await dirFlush();
         if (!dirErr && !dirDirty().paths.length)
           await dirRemoveAtt(gone).catch(function () {});
-        delete attUrls[gone];
       }
       if (a.asset) {
         var as = await getAssets();
@@ -6678,7 +6765,7 @@
         lb.className = "img-lb";
         lb.innerHTML =
           '<img data-att-file="' +
-          esc(a.file || "") +
+          esc(a.file ? a.file + "|" + a.at : "") +
           '" src="' +
           esc(attSrc(a)) +
           '" alt="Analyse" /><div class="img-lb-bar">' +
@@ -7696,7 +7783,9 @@
       ed.id = null;
       document.activeElement.blur();
       try {
+        var was = { id: s.id, day: s.day, start: s.start };
         await updateStop(s, next);
+        await attFollow(was, next);
         ed.day = prodDay(start).getTime();
         toast("Arrêt modifié");
       } catch (e) {
@@ -12924,7 +13013,9 @@
       };
       sel.blur();
       try {
+        var was = { id: s.id, day: s.day, start: s.start };
         await updateStop(s, next);
+        await attFollow(was, next);
         toast(
           "Type d'arrêt modifié : " +
             sel.value +
