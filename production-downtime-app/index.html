@@ -252,12 +252,78 @@
   .home h2 {
     margin: 0 0 8px;
   }
-  .home h3 {
-    margin: 22px 0 10px;
+  .home-fold {
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+  }
+  .home-fold > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 14px 16px;
+    border-radius: 3px;
+    cursor: pointer;
+    list-style: none;
+    background: var(--bar);
+    color: var(--on-bar);
+  }
+  .home-fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .home-fold > summary::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin: 0 4px 0 2px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+  }
+  .home-fold[open] > summary::before {
+    transform: rotate(45deg);
+  }
+  .home-fold > summary strong {
+    flex: none;
+    font-family: var(--font-display);
+    font-size: 18px;
+  }
+  .home-fold > summary span {
     font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--muted);
+    opacity: 0.85;
+  }
+  .home-fold[open] > summary span {
+    display: none;
+  }
+  .home-fold > summary:hover {
+    filter: brightness(1.08);
+  }
+  .home-fold > summary:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .home-fold-body {
+    padding: 14px;
+  }
+  .home-fold.sub {
+    margin-top: 0;
+  }
+  .home-fold.sub + .home-fold.sub {
+    margin-top: 10px;
+  }
+  .home-fold.sub > summary {
+    padding: 11px 14px;
+    background: var(--surface-2);
+    color: var(--fg);
+  }
+  .home-fold.sub > summary strong {
+    font-size: 16px;
+  }
+  @media (max-width: 640px) {
+    .home-fold > summary span {
+      display: none;
+    }
   }
   .home-grid {
     display: grid;
@@ -1176,11 +1242,6 @@
   .muted {
     color: var(--muted);
   }
-  .zone-svg {
-    width: 100%;
-    height: auto;
-    display: block;
-  }
   .tl-chart {
     width: 100%;
     height: auto;
@@ -1209,58 +1270,6 @@
   }
   .tl-tick {
     stroke: var(--muted);
-  }
-  .zone-legend {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    margin-top: 6px;
-    flex-wrap: wrap;
-  }
-  .zone-grad {
-    width: 160px;
-    height: 10px;
-    border-radius: 2px;
-    background: linear-gradient(
-      90deg,
-      hsl(120, 62%, 36%),
-      hsl(60, 62%, 40%),
-      hsl(0, 62%, 36%)
-    );
-  }
-  .zone-svg g[data-zone] {
-    cursor: pointer;
-  }
-  .zone-svg rect {
-    fill: var(--bar);
-    stroke: rgba(0, 0, 0, 0.18);
-    stroke-width: 1.5;
-  }
-  .zone-svg g[data-zone]:hover rect,
-  .zone-svg g[data-zone]:focus-visible rect {
-    filter: brightness(0.88);
-  }
-  .zone-svg g[data-zone].on rect {
-    stroke: var(--accent);
-    stroke-width: 5;
-  }
-  .zone-svg g:focus {
-    outline: none;
-  }
-  .zone-svg text {
-    fill: #ffffff;
-    font-size: 15px;
-    text-anchor: middle;
-    pointer-events: none;
-  }
-  .zone-svg text.zd {
-    font-size: 13px;
-    font-weight: 700;
-  }
-  .zone-svg text.zp {
-    font-size: 12px;
-    opacity: 0.85;
   }
   .fer-sel {
     max-width: 220px;
@@ -2245,9 +2254,6 @@
     <button role="tab" data-tab="machine" aria-selected="true">
       Analyse Pareto Machine
     </button>
-    <button role="tab" data-tab="schema" aria-selected="false">
-      Schéma laminoir
-    </button>
     <button role="tab" data-tab="actions" aria-selected="false">
       Saisie des actions / REX
     </button>
@@ -2574,58 +2580,6 @@
 
   <!-- PARETO MACHINE -->
   <section data-panel="machine" class="stack"></section>
-  <!-- SCHÉMA DU LAMINOIR -->
-  <section data-panel="schema" class="stack" hidden>
-    <div class="panel stack">
-      <div
-        class="row"
-        style="justify-content: space-between; align-items: center"
-      >
-        <div>
-          <h2>Schéma du laminoir</h2>
-          <p class="hint" id="zoneSub"></p>
-        </div>
-      </div>
-      <div id="zoneMap"></div>
-      <div id="zoneOut"></div>
-    </div>
-    <div id="zonePareto" class="stack"></div>
-    <div class="panel stack" id="zoneAdmin" hidden>
-      <details id="zoneDetails">
-        <summary><strong>Affectation des machines aux zones</strong></summary>
-        <div class="row" style="margin: 10px 0">
-          <input
-            id="zoneQ"
-            placeholder="Rechercher un code ou une machine"
-            style="width: 280px"
-          />
-          <label class="f"
-            >Afficher<select id="zoneShow">
-              <option value="all">Toutes les machines</option>
-              <option value="none">Hors schéma seulement</option>
-            </select></label
-          >
-        </div>
-        <div id="zoneTable"></div>
-        <h3 style="margin-top: 14px">Coller une table depuis Excel</h3>
-        <p class="hint">
-          Colonnes : Code machine, Nom machine, Zone (le nom doit être celui
-          d'une zone du schéma, ou « Hors schéma »).
-        </p>
-        <textarea
-          id="zonePaste"
-          rows="5"
-          style="width: 100%"
-          placeholder="Collez ici les lignes copiées depuis Excel"
-        ></textarea>
-        <div class="row" style="margin-top: 8px">
-          <button class="btn primary" id="zonePasteBtn">
-            Appliquer la table</button
-          ><span class="hint" id="zonePasteInfo"></span>
-        </div>
-      </details>
-    </div>
-  </section>
   <!-- PARETO TYPE -->
   <section data-panel="type" class="stack" hidden></section>
 
@@ -4021,7 +3975,7 @@
       gran: "day",
       ref: null,
       sel: { machine: null, type: null, diam: null },
-      metric: { machine: "dur", type: "dur", cr: "dur", schema: "dur" },
+      metric: { machine: "dur", type: "dur", cr: "dur" },
       focus: { machine: null, type: null },
     };
 
@@ -6190,7 +6144,7 @@
       }
       return o;
     }
-    // zones du schéma : config/zones = {items: {codeMacc: idZone ("" = hors schéma)}} ; sinon affectation par défaut
+    // zones de l'ancien schéma laminoir (menu retiré), conservées dans la base : config/zones = {items: {codeMacc: idZone ("" = hors schéma)}} ; sinon affectation par défaut
     var zones = {};
     function writeZone(code, zone) {
       var patch = {};
@@ -7176,7 +7130,7 @@
       return /^four$/i.test(codeName("fer", s.fer).trim());
     }
     function isPareto() {
-      return curTab === "machine" || curTab === "type" || curTab === "schema";
+      return curTab === "machine" || curTab === "type";
     }
     function noPeriod() {
       return curTab === "actview" || curTab === "rex";
@@ -7195,8 +7149,7 @@
             isSel("machine", machineOf(s)) &&
             isSel("type", typeOf(s)) &&
             isSel("diam", diamOf(s)) &&
-            !(ui.noFour && isPareto() && isFour(s)) &&
-            (curTab !== "schema" || !ui.zone || zoneMatch(s, ui.zone))
+            !(ui.noFour && isPareto() && isFour(s))
           );
         })
         .map(function (s) {
@@ -13400,625 +13353,6 @@
         '<span class="sel-attach">ou rattacher une action existante <input list="planList" data-pf="attach" placeholder="N°, ex. A-0012" autocomplete="off" /><button class="btn sm" data-pf-attach>Rattacher</button></span></div></div>'
       );
     }
-    // ---------- Schéma du laminoir ----------
-    var ZONES = [
-      {
-        id: "enf",
-        name: "Enfournement / Défournement",
-        lines: ["Enfournement /", "Défournement"],
-        x: 18,
-        y: 26,
-        w: 134,
-        h: 326,
-      },
-      {
-        id: "soud",
-        name: "Soudeuse",
-        lines: ["Soudeuse"],
-        x: 168,
-        y: 268,
-        w: 168,
-        h: 84,
-      },
-      {
-        id: "train",
-        name: "Train",
-        lines: ["Train"],
-        x: 346,
-        y: 268,
-        w: 256,
-        h: 84,
-      },
-      {
-        id: "petit",
-        name: "Ligne petit diamètre",
-        lines: ["Ligne petit diamètre"],
-        x: 628,
-        y: 268,
-        w: 240,
-        h: 40,
-        inline: true,
-      },
-      {
-        id: "gros",
-        name: "Ligne gros diamètre",
-        lines: ["Ligne gros diamètre"],
-        x: 628,
-        y: 312,
-        w: 240,
-        h: 40,
-        inline: true,
-      },
-      {
-        id: "refr",
-        name: "Refroidissoir jusque VR9",
-        lines: ["Refroidissoir", "Jusque VR9"],
-        x: 884,
-        y: 148,
-        w: 168,
-        h: 204,
-      },
-      {
-        id: "knca",
-        name: "KNCA",
-        lines: ["KNCA"],
-        x: 884,
-        y: 84,
-        w: 168,
-        h: 56,
-      },
-      {
-        id: "evac",
-        name: "Évacuation TR12 12bis",
-        lines: ["Évacuation", "TR12 12bis"],
-        x: 884,
-        y: 4,
-        w: 168,
-        h: 72,
-      },
-      {
-        id: "eau",
-        name: "Station eau",
-        lines: ["Station eau"],
-        x: 346,
-        y: 26,
-        w: 256,
-        h: 84,
-      },
-    ];
-    // affectation par défaut (Table_zones_laminoir.xlsx revue) ; modifiable par l'Admin
-    var DEFAULT_ZONES = {
-      300: "eau",
-      301: "eau",
-      302: "eau",
-      303: "eau",
-      320: "eau",
-      321: "eau",
-      322: "eau",
-      323: "eau",
-      324: "eau",
-      330: "eau",
-      331: "eau",
-      332: "eau",
-      333: "eau",
-      334: "eau",
-      335: "eau",
-      336: "eau",
-      337: "eau",
-      338: "eau",
-      340: "eau",
-      341: "eau",
-      342: "eau",
-      343: "eau",
-      344: "eau",
-      345: "eau",
-      346: "eau",
-      347: "eau",
-      348: "eau",
-      349: "eau",
-      350: "eau",
-      351: "eau",
-      353: "eau",
-      354: "eau",
-      355: "eau",
-      357: "eau",
-      358: "eau",
-      359: "eau",
-      360: "eau",
-      370: "eau",
-      400: "enf",
-      401: "enf",
-      405: "enf",
-      406: "enf",
-      407: "enf",
-      408: "enf",
-      409: "enf",
-      410: "enf",
-      411: "enf",
-      412: "enf",
-      415: "enf",
-      420: "enf",
-      421: "enf",
-      422: "enf",
-      423: "enf",
-      425: "enf",
-      426: "enf",
-      427: "enf",
-      428: "enf",
-      429: "enf",
-      430: "enf",
-      431: "enf",
-      435: "enf",
-      440: "soud",
-      441: "soud",
-      445: "soud",
-      446: "soud",
-      449: "soud",
-      450: "soud",
-      451: "soud",
-      452: "soud",
-      455: "soud",
-      458: "soud",
-      460: "soud",
-      465: "soud",
-      466: "train",
-      467: "train",
-      469: "train",
-      470: "train",
-      471: "train",
-      472: "train",
-      473: "train",
-      475: "train",
-      476: "train",
-      477: "train",
-      478: "train",
-      479: "train",
-      480: "train",
-      481: "train",
-      482: "train",
-      483: "train",
-      484: "train",
-      485: "train",
-      486: "train",
-      487: "train",
-      490: "train",
-      495: "train",
-      496: "train",
-      497: "train",
-      500: "train",
-      501: "train",
-      502: "train",
-      505: "train",
-      506: "train",
-      510: "train",
-      511: "train",
-      515: "train",
-      516: "train",
-      517: "train",
-      520: "train",
-      521: "train",
-      523: "train",
-      524: "train",
-      525: "train",
-      526: "train",
-      527: "train",
-      528: "train",
-      529: "train",
-      530: "train",
-      531: "train",
-      532: "train",
-      533: "train",
-      535: "train",
-      536: "train",
-      540: "train",
-      541: "train",
-      542: "train",
-      545: "petit",
-      546: "petit",
-      550: "petit",
-      551: "petit",
-      552: "petit",
-      553: "petit",
-      554: "petit",
-      555: "petit",
-      556: "petit",
-      557: "petit",
-      558: "petit",
-      559: "petit",
-      560: "petit",
-      561: "petit",
-      562: "petit",
-      565: "petit",
-      566: "petit",
-      567: "petit",
-      568: "petit",
-      570: "petit",
-      572: "petit",
-      574: "gros",
-      575: "gros",
-      576: "gros",
-      577: "gros",
-      580: "gros",
-      585: "gros",
-      586: "gros",
-      587: "gros",
-      590: "gros",
-      591: "gros",
-      592: "gros",
-      595: "gros",
-      596: "gros",
-      597: "gros",
-      598: "gros",
-      600: "refr",
-      601: "refr",
-      602: "refr",
-      605: "refr",
-      606: "refr",
-      610: "refr",
-      611: "refr",
-      614: "refr",
-      615: "refr",
-      616: "refr",
-      617: "refr",
-      618: "refr",
-      620: "refr",
-      625: "refr",
-      626: "refr",
-      627: "refr",
-      630: "refr",
-      631: "refr",
-      635: "refr",
-      636: "refr",
-      637: "refr",
-      638: "knca",
-      639: "knca",
-      640: "knca",
-      641: "knca",
-      642: "knca",
-      643: "knca",
-      644: "knca",
-      645: "knca",
-      646: "knca",
-      647: "knca",
-      648: "evac",
-      650: "evac",
-      651: "evac",
-      655: "evac",
-      656: "evac",
-      657: "evac",
-      660: "evac",
-      661: "evac",
-      662: "evac",
-      663: "evac",
-    };
-    function defaultZone(code) {
-      return DEFAULT_ZONES[code] || "";
-    }
-    function zoneOfCode(code) {
-      var c = normCode(code);
-      return zones[c] !== undefined ? zones[c] : defaultZone(c);
-    }
-    function zoneOf(s) {
-      return zoneOfCode(s.macc);
-    }
-    function zoneName(id) {
-      if (id === "none") return "Hors schéma";
-      var z = ZONES.find(function (x) {
-        return x.id === id;
-      });
-      return z ? z.name : "";
-    }
-    function zoneMatch(s, id) {
-      var z = zoneOf(s);
-      return id === "none" ? !z : z === id;
-    }
-    function renderSchema() {
-      var sv = ui.zone;
-      ui.zone = null;
-      var f = filtered();
-      ui.zone = sv;
-      var tot = {},
-        cnt = {},
-        all = 0;
-      f.forEach(function (x) {
-        var z = zoneOf(x.s) || "none";
-        tot[z] = (tot[z] || 0) + x.dur;
-        cnt[z] = (cnt[z] || 0) + 1;
-        all += x.dur;
-      });
-      $("zoneSub").textContent =
-        mode === "pending"
-          ? "Chargement de la base…"
-          : "Du " +
-            fmtDate(ui.from) +
-            " au " +
-            fmtDate(ui.to) +
-            ". Cliquez sur une zone pour afficher son Pareto.";
-      // couleur : vert (moins d'arrêts) → rouge (plus d'arrêts), selon le critère Durée / Nombre
-      var byN = ui.metric.schema === "n",
-        vals = ZONES.map(function (z) {
-          return (byN ? cnt : tot)[z.id] || 0;
-        });
-      var vmin = Math.min.apply(null, vals),
-        vmax = Math.max.apply(null, vals);
-      function zoneColor(v) {
-        var t = vmax > vmin ? (v - vmin) / (vmax - vmin) : 0;
-        return (
-          "hsl(" +
-          Math.round(120 * (1 - t)) +
-          ", 62%, " +
-          Math.round(36 + 4 * Math.sin(Math.PI * t)) +
-          "%)"
-        );
-      }
-      $("zoneMap").innerHTML =
-        '<svg class="zone-svg" viewBox="0 0 1070 360" role="group" aria-label="Schéma du laminoir">' +
-        ZONES.map(function (z) {
-          var cx = z.x + z.w / 2,
-            d = tot[z.id] || 0,
-            n = cnt[z.id] || 0;
-          var info = fmtHM(d) + (all ? " · " + pct(d / all) : "");
-          var txt;
-          if (z.inline) {
-            txt =
-              '<text x="' +
-              cx +
-              '" y="' +
-              (z.y + 17) +
-              '">' +
-              esc(z.lines[0]) +
-              '</text><text class="zd" x="' +
-              cx +
-              '" y="' +
-              (z.y + 33) +
-              '">' +
-              info +
-              "</text>";
-          } else {
-            var lh = 19,
-              showN = z.h >= 80,
-              top =
-                z.y +
-                z.h / 2 -
-                ((z.lines.length + (showN ? 1.6 : 0.8)) * lh) / 2 +
-                14;
-            txt =
-              z.lines
-                .map(function (l, i) {
-                  return (
-                    '<text x="' +
-                    cx +
-                    '" y="' +
-                    (top + i * lh) +
-                    '">' +
-                    esc(l) +
-                    "</text>"
-                  );
-                })
-                .join("") +
-              '<text class="zd" x="' +
-              cx +
-              '" y="' +
-              (top + z.lines.length * lh + 4) +
-              '">' +
-              info +
-              "</text>" +
-              (showN
-                ? '<text class="zp" x="' +
-                  cx +
-                  '" y="' +
-                  (top + z.lines.length * lh + 21) +
-                  '">' +
-                  n +
-                  " arrêt" +
-                  (n > 1 ? "s" : "") +
-                  "</text>"
-                : "");
-          }
-          return (
-            '<g data-zone="' +
-            z.id +
-            '" tabindex="0" role="button" aria-pressed="' +
-            (ui.zone === z.id) +
-            '" aria-label="' +
-            esc(z.name) +
-            " : " +
-            info +
-            '"' +
-            (ui.zone === z.id ? ' class="on"' : "") +
-            '><rect x="' +
-            z.x +
-            '" y="' +
-            z.y +
-            '" width="' +
-            z.w +
-            '" height="' +
-            z.h +
-            '" rx="2" style="fill: ' +
-            zoneColor(byN ? n : d) +
-            '" />' +
-            txt +
-            "</g>"
-          );
-        }).join("") +
-        "</svg>" +
-        '<div class="zone-legend"><span>Moins d\'arrêts</span><span class="zone-grad"></span><span>Plus d\'arrêts</span><span class="muted">(' +
-        (byN ? "en nombre" : "en durée") +
-        ")</span></div>";
-      var dn = tot.none || 0;
-      $("zoneOut").innerHTML = dn
-        ? '<p class="hint">Hors schéma (machines sans zone) : ' +
-          fmtHM(dn) +
-          " · " +
-          (cnt.none || 0) +
-          " arrêt(s) · " +
-          '<button class="btn sm" data-zone-btn="none"' +
-          (ui.zone === "none" ? ' aria-pressed="true"' : "") +
-          ">Voir le Pareto</button></p>"
-        : "";
-      if (ui.zone) renderPareto("schema");
-      else
-        $("zonePareto").innerHTML =
-          '<div class="panel"><div class="empty">Sélectionnez une zone du schéma pour afficher son Pareto.</div></div>';
-      $("zoneAdmin").hidden = !isAdmin();
-      if (isAdmin() && $("zoneDetails").open) renderZoneTable();
-    }
-    function renderZoneTable() {
-      var ae = document.activeElement;
-      if (ae && ae.matches && ae.matches("#zoneTable select")) return;
-      var seen = {},
-        rows = [];
-      Object.keys(codes.macc || {}).forEach(function (c) {
-        seen[c] = 1;
-      });
-      stops.forEach(function (s) {
-        var c = normCode(s.macc);
-        if (c) seen[c] = 1;
-      });
-      var q = $("zoneQ").value.trim().toLowerCase(),
-        only = $("zoneShow").value === "none";
-      Object.keys(seen)
-        .sort(function (a, b) {
-          return (
-            (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) ||
-            a.localeCompare(b)
-          );
-        })
-        .forEach(function (c) {
-          if (c === "0") return;
-          var nm = codeName("macc", c),
-            z = zoneOfCode(c);
-          if (only && z) return;
-          if (q && (c + " " + nm).toLowerCase().indexOf(q) < 0) return;
-          rows.push({ c: c, nm: nm, z: z, custom: zones[c] !== undefined });
-        });
-      $("zoneTable").innerHTML = rows.length
-        ? '<div class="scroll"><table class="ed-table"><thead><tr><th>Code</th><th>Machine</th><th>Zone</th></tr></thead><tbody>' +
-          rows
-            .map(function (r) {
-              return (
-                '<tr><td class="mono">' +
-                esc(r.c) +
-                "</td><td>" +
-                esc(r.nm || "—") +
-                '</td><td><select data-zone-code="' +
-                esc(r.c) +
-                '"><option value="">Hors schéma</option>' +
-                ZONES.map(function (z) {
-                  return (
-                    '<option value="' +
-                    z.id +
-                    '"' +
-                    (r.z === z.id ? " selected" : "") +
-                    ">" +
-                    esc(z.name) +
-                    "</option>"
-                  );
-                }).join("") +
-                "</select></td></tr>"
-              );
-            })
-            .join("") +
-          "</tbody></table></div>"
-        : '<div class="empty">Aucune machine ne correspond.</div>';
-    }
-    function pickZone(id) {
-      ui.zone = ui.zone === id ? null : id;
-      ui.focus.schema = null;
-      renderSchema();
-      if (ui.zone) {
-        var el = $("zonePareto");
-        if (el.scrollIntoView)
-          el.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    }
-    $("zoneMap").addEventListener("click", function (e) {
-      var g = e.target.closest("[data-zone]");
-      if (g) pickZone(g.dataset.zone);
-    });
-    $("zoneMap").addEventListener("keydown", function (e) {
-      var g = e.target.closest("[data-zone]");
-      if (g && (e.key === "Enter" || e.key === " ")) {
-        e.preventDefault();
-        pickZone(g.dataset.zone);
-      }
-    });
-    $("zoneOut").addEventListener("click", function (e) {
-      var b = e.target.closest("[data-zone-btn]");
-      if (b) pickZone(b.dataset.zoneBtn);
-    });
-    function zoneIdFromName(n) {
-      var k = String(n || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/\s+/g, " ")
-        .trim();
-      if (!k) return null;
-      if (k === "hors schema" || k === "aucune" || k === "-") return "";
-      var z = ZONES.find(function (x) {
-        return (
-          x.name
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .toLowerCase() === k || x.id === k
-        );
-      });
-      return z ? z.id : null;
-    }
-    $("zonePasteBtn").addEventListener("click", function () {
-      if (!isAdmin()) return;
-      var patch = {},
-        n = 0,
-        bad = [],
-        same = 0;
-      parseTSV($("zonePaste").value).forEach(function (cells, i) {
-        var c = normCode(cells[0]);
-        if (!c || !/\d/.test(c)) return; // en-tête ou ligne vide
-        var z = zoneIdFromName(cells.length > 2 ? cells[2] : cells[1]);
-        if (z === null) {
-          bad.push(c);
-          return;
-        }
-        if (zoneOfCode(c) === z) {
-          same++;
-          return;
-        }
-        patch[c] = z;
-        n++;
-      });
-      var info =
-        n +
-        " machine(s) changée(s) de zone" +
-        (same ? " · " + same + " déjà correcte(s)" : "") +
-        (bad.length
-          ? " · zone non reconnue pour : " +
-            bad.slice(0, 10).join(", ") +
-            (bad.length > 10 ? "…" : "")
-          : "");
-      $("zonePasteInfo").textContent = info;
-      if (!n) return;
-      writeZones(patch).then(function () {
-        $("zonePaste").value = "";
-        toast(n + " machine(s) réaffectée(s)");
-        renderSchema();
-      });
-    });
-    $("zoneDetails").addEventListener("toggle", function () {
-      if (this.open) renderZoneTable();
-    });
-    $("zoneQ").addEventListener("input", renderZoneTable);
-    $("zoneShow").addEventListener("change", renderZoneTable);
-    $("zoneTable").addEventListener("change", function (e) {
-      var sel = e.target.closest("select[data-zone-code]");
-      if (!sel || !isAdmin()) return;
-      var c = sel.dataset.zoneCode;
-      sel.blur();
-      writeZone(c, sel.value).then(function () {
-        toast("Machine " + c + " → " + (zoneName(sel.value) || "Hors schéma"));
-        renderSchema();
-      });
-    });
     // arrêts de la journée du CR (mêmes règles que le Pareto du jour)
     function crStops() {
       var r = crRange(),
@@ -14218,9 +13552,7 @@
       var el =
         kind === "cr"
           ? $("crPareto")
-          : kind === "schema"
-            ? $("zonePareto")
-            : document.querySelector('[data-panel="' + kind + '"]');
+          : document.querySelector('[data-panel="' + kind + '"]');
       var ae0 = document.activeElement;
       if (
         ui.parForm &&
@@ -14236,11 +13568,9 @@
       var title =
         kind === "cr"
           ? "Pareto machine de la journée"
-          : kind === "schema"
-            ? "Pareto de la zone " + zoneName(ui.zone)
-            : kind === "machine"
-              ? "Analyse Pareto Machine"
-              : "Analyse Pareto Type d'arrêts";
+          : kind === "machine"
+            ? "Analyse Pareto Machine"
+            : "Analyse Pareto Type d'arrêts";
       var colName = kind === "type" ? "Type d'arrêt" : "Machine",
         otherName = kind === "type" ? "Machine" : "Type d'arrêt";
       if (mode === "pending") {
@@ -15502,7 +14832,7 @@
             ? "actview"
             : "machine"
           : ui.tab;
-      if (tab === "type") tab = "machine"; // onglet Pareto par type d'arrêt retiré
+      if (tab === "type" || tab === "schema") tab = "machine"; // onglets retirés
       // page Menu à la place de la barre d'onglets (tous les profils)
       document.querySelector("nav.tabs").hidden = true;
       $("adminBar").hidden = tab === "home";
@@ -15565,7 +14895,6 @@
       if (tab === "secu") renderSecu();
       if (tab === "couts") renderCouts();
       if (tab === "cr") renderCR();
-      if (tab === "schema") renderSchema();
       if (tab === "actview") {
         var ae = document.activeElement;
         if (ae && ae.matches && ae.matches("#avTable [data-close-comment]"))
@@ -21693,68 +21022,118 @@
       }
     });
 
+    // [groupe, menus] ou [groupe, null, sous-groupes] ; menu : [onglet, nom, description]
+    // groupes, sous-groupes et menus sont affichés par ordre alphabétique
     var HOME_MENU = [
       [
         "Saisie",
         [
           [
             "saisie",
+            "Arrêts",
             "Coller l'extraction des arrêts, modifier un arrêt, historique des imports, tables de codes",
           ],
-          ["prog", "Diamètre laminé par période"],
+          ["prog", "Programme laminage", "Diamètre laminé par période"],
           [
             "prod",
+            "Production",
             "Tonnes et temps d'ouverture par jour, taux de marche, productivité",
           ],
-          ["energie", "Gaz et électricité par jour, ratios par tonne"],
+          [
+            "energie",
+            "Énergie",
+            "Gaz et électricité par jour, ratios par tonne",
+          ],
           [
             "fsaisie",
+            "Poids des fardeaux",
             "Déposer la liste fardeaux ALPA, fardeaux classés par poids",
           ],
           [
             "csaisie",
+            "Chauffe billettes",
             "Déposer la liste ALPA des billettes défournées (températures)",
           ],
-          ["actions", "Créer et modifier les actions et les REX par arrêt"],
+          [
+            "actions",
+            "Actions / REX",
+            "Créer et modifier les actions et les REX par arrêt",
+          ],
         ],
       ],
       [
         "Analyse",
+        null,
         [
-          ["cr", "Compte rendu du jour : sécurité, indicateurs, frise, Pareto"],
-          ["machine", "Pareto des arrêts par machine sur la période choisie"],
-          ["schema", "Arrêts par zone du laminoir, Pareto de chaque zone"],
           [
-            "fpoids",
-            "Répartition des poids par rapport à la cible, sous-poids et sur-poids",
+            "Arrêts de production",
+            [
+              [
+                "cr",
+                "CR journalier",
+                "Compte rendu du jour : sécurité, indicateurs, frise, Pareto",
+              ],
+              [
+                "machine",
+                "Analyse Pareto Machine",
+                "Pareto des arrêts par machine sur la période choisie",
+              ],
+              [
+                "pc10",
+                "PC10",
+                "Compte rendu laminoir par diamètre et type d'arrêt : jour, semaine, mois, année",
+              ],
+              [
+                "equipes",
+                "Résultats par équipe",
+                "Taux de marche par équipe et par semaine, selon la rotation",
+              ],
+              [
+                "couts",
+                "Réunion des coûts",
+                "Taux de marche, productivité, taux d'arrêt méca / élec / autres, résultats par diamètre",
+              ],
+            ],
           ],
           [
-            "equipes",
-            "Taux de marche par équipe et par semaine, selon la rotation",
+            "Process",
+            [
+              [
+                "canalyse",
+                "Chauffe billettes",
+                "Températures de défournement et d'enfournement par journée, arrêts four",
+              ],
+              [
+                "fpoids",
+                "Poids des fardeaux",
+                "Répartition des poids par rapport à la cible, sous-poids et sur-poids",
+              ],
+              [
+                "soudeuse",
+                "Soudeuse",
+                "Taux de marche de la soudeuse : billettes soudées / laminées",
+              ],
+              [
+                "etiquette",
+                "Étiquette",
+                "Statistiques robot ALPA (copier-coller), % étiquette par journée",
+              ],
+            ],
           ],
           [
-            "soudeuse",
-            "Taux de marche de la soudeuse : billettes soudées / laminées",
-          ],
-          [
-            "etiquette",
-            "Statistiques robot ALPA (copier-coller), % étiquette par journée",
-          ],
-          [
-            "eau",
-            "Consommations et rejets d'eau du jour, évolution croisée avec les arrêts",
-          ],
-          [
-            "pc10",
-            "Compte rendu laminoir par diamètre et type d'arrêt : jour, semaine, mois, année",
-          ],
-          [
-            "canalyse",
-            "Températures de défournement et d'enfournement par journée, arrêts four",
-          ],
-          [
-            "couts",
-            "Taux de marche, productivité, taux d'arrêt méca / élec / autres, résultats par diamètre",
+            "Énergie",
+            [
+              [
+                "eau",
+                "Station d'eau",
+                "Consommations et rejets d'eau du jour, évolution croisée avec les arrêts",
+              ],
+              [
+                "energie",
+                "Énergie",
+                "Gaz et électricité par jour, ratios par tonne",
+              ],
+            ],
           ],
         ],
       ],
@@ -21763,12 +21142,25 @@
         [
           [
             "secu",
+            "Sécurité",
             "Toutes les remontées sécurité et leurs actions correctives",
           ],
-          ["actview", "Toutes les actions : retards, pilotes, clôture"],
-          ["rex", "Retours d'expérience"],
-          ["rotation", "Calendrier de rotation des équipes A, B, C, D"],
-          ["nc", "Fardeaux non conformes : saisie, fiches PDF, statistiques"],
+          [
+            "actview",
+            "Actions",
+            "Toutes les actions : retards, pilotes, clôture",
+          ],
+          ["rex", "REX", "Retours d'expérience"],
+          [
+            "rotation",
+            "Rotation",
+            "Calendrier de rotation des équipes A, B, C, D",
+          ],
+          [
+            "nc",
+            "Non conformes",
+            "Fardeaux non conformes : saisie, fiches PDF, statistiques",
+          ],
         ],
       ],
       [
@@ -21776,11 +21168,17 @@
         [
           [
             "kpi",
+            "KPI - Objectifs",
             "Objectif, seuil d'alerte et valeur limite des indicateurs (couleurs vert / orange / rouge)",
           ],
         ],
       ],
     ];
+    function alpha(list, i) {
+      return list.slice().sort(function (a, b) {
+        return a[i].localeCompare(b[i], "fr", { sensitivity: "base" });
+      });
+    }
     // responsables de menus, affichés sur la page Menu de l'Admin
     var MENU_OWNERS = {
       energie: "Zaino",
@@ -21797,53 +21195,144 @@
       pc10: "Desobry",
       eau: "Zaino",
     };
-    function renderHome() {
-      $("homeMenu").innerHTML = HOME_MENU.map(function (g) {
-        var items = g[1].filter(function (it) {
+    // menus dépliés, mémorisés sur ce poste pour chaque profil
+    function homeOpenKey(id) {
+      return (extraAccess || role) + "|" + id;
+    }
+    function homeOpenState() {
+      if (!ui.homeOpen)
+        try {
+          ui.homeOpen =
+            JSON.parse(localStorage.getItem(LOCAL_KEY + "-menu") || "{}") || {};
+        } catch (e) {
+          ui.homeOpen = {};
+        }
+      return ui.homeOpen;
+    }
+    function homeHl(tab) {
+      var x = !isAdmin() && extraProf();
+      return !!x && x.highlight.indexOf(tab) >= 0;
+    }
+    function homeItems(list) {
+      return alpha(
+        list.filter(function (it) {
           var tb = document.querySelector(
             'nav.tabs [data-tab="' + it[0] + '"]',
           );
           return tb && !tb.hidden;
-        });
-        if (!items.length) return "";
-        return (
-          "<h3>" +
-          g[0] +
-          '</h3><div class="home-grid">' +
-          items
-            .map(function (it) {
-              var tb = document.querySelector(
-                'nav.tabs [data-tab="' + it[0] + '"]',
-              );
-              var hl =
-                !isAdmin() &&
-                extraProf() &&
-                extraProf().highlight.indexOf(it[0]) >= 0;
-              var owner = isAdmin() && MENU_OWNERS[it[0]];
-              return (
-                '<button class="home-card' +
-                (hl ? " hl" : "") +
-                (owner ? " has-owner" : "") +
-                '" data-go="' +
-                it[0] +
-                '">' +
-                (owner
-                  ? '<em class="owner" title="Responsable du menu">' +
-                    esc(owner) +
-                    "</em>"
-                  : "") +
-                "<strong>" +
-                esc(tb ? tb.textContent.trim() : it[0]) +
-                "</strong><span>" +
-                esc(it[1]) +
-                "</span></button>"
-              );
-            })
-            .join("") +
-          "</div>"
-        );
-      }).join("");
+        }),
+        1,
+      );
     }
+    function homeCards(items) {
+      return (
+        '<div class="home-grid">' +
+        items
+          .map(function (it) {
+            var owner = isAdmin() && MENU_OWNERS[it[0]];
+            return (
+              '<button class="home-card' +
+              (homeHl(it[0]) ? " hl" : "") +
+              (owner ? " has-owner" : "") +
+              '" data-go="' +
+              it[0] +
+              '">' +
+              (owner
+                ? '<em class="owner" title="Responsable du menu">' +
+                  esc(owner) +
+                  "</em>"
+                : "") +
+              "<strong>" +
+              esc(it[1]) +
+              "</strong><span>" +
+              esc(it[2]) +
+              "</span></button>"
+            );
+          })
+          .join("") +
+        "</div>"
+      );
+    }
+    // menu déroulant ; déplié d'office s'il contient un menu mis en avant pour le profil
+    function homeFold(id, name, items, body, sub) {
+      var st = homeOpenState()[homeOpenKey(id)],
+        open =
+          st === undefined
+            ? items.some(function (it) {
+                return homeHl(it[0]);
+              })
+            : st;
+      return (
+        '<details class="home-fold' +
+        (sub ? " sub" : "") +
+        '" data-fold="' +
+        esc(id) +
+        '"' +
+        (open ? " open" : "") +
+        "><summary><strong>" +
+        esc(name) +
+        "</strong><span>" +
+        items
+          .map(function (it) {
+            return esc(it[1]);
+          })
+          .join(" · ") +
+        '</span></summary><div class="home-fold-body">' +
+        body +
+        "</div></details>"
+      );
+    }
+    var homeHTML = "";
+    function renderHome() {
+      var h = alpha(HOME_MENU, 0)
+        .map(function (g) {
+          if (g[1]) {
+            var items = homeItems(g[1]);
+            return items.length
+              ? homeFold(g[0], g[0], items, homeCards(items))
+              : "";
+          }
+          var all = [],
+            names = [],
+            body = alpha(g[2], 0)
+              .map(function (sg) {
+                var its = homeItems(sg[1]);
+                if (!its.length) return "";
+                all = all.concat(its);
+                names.push([its[0][0], sg[0]]);
+                return homeFold(
+                  g[0] + " / " + sg[0],
+                  sg[0],
+                  its,
+                  homeCards(its),
+                  true,
+                );
+              })
+              .join("");
+          if (!all.length) return "";
+          // résumé : noms des sous-menus ; mise en avant : n'importe quel menu du groupe
+          var hl = all.filter(function (it) {
+            return homeHl(it[0]);
+          })[0];
+          if (hl) names[0] = [hl[0], names[0][1]];
+          return homeFold(g[0], g[0], names, body);
+        })
+        .join("");
+      // pas de reconstruction inutile : le clavier garde sa place dans le menu
+      if (h === homeHTML && $("homeMenu").firstChild) return;
+      homeHTML = h;
+      $("homeMenu").innerHTML = h;
+    }
+    $("homeMenu").addEventListener("click", function (e) {
+      var sm = e.target.closest("summary");
+      if (!sm) return;
+      var d = sm.parentNode;
+      homeOpenState()[homeOpenKey(d.dataset.fold)] = !d.open;
+      homeHTML = "";
+      try {
+        localStorage.setItem(LOCAL_KEY + "-menu", JSON.stringify(ui.homeOpen));
+      } catch (err) {}
+    });
     $("homeMenu").addEventListener("click", function (e) {
       var b = e.target.closest("[data-go]");
       if (b) {
@@ -22338,7 +21827,7 @@
     $("actFilter").addEventListener("change", renderActions);
     $("btnCopy").addEventListener("click", copyActions);
     $("rexQ").addEventListener("input", renderRex);
-    ["machine", "type", "cr", "schema"].forEach(function (kind) {
+    ["machine", "type", "cr"].forEach(function (kind) {
       var panel = document.querySelector('[data-panel="' + kind + '"]');
       panel.addEventListener("click", function (e) {
         var b = e.target.closest("button");
@@ -23025,7 +22514,7 @@
       ui.startHome = true; // l'application s'ouvre sur la page Menu
       if (
         location.hash &&
-        /^#(home|couts|kpi|nc|secu|saisie|prog|prod|energie|cr|schema|machine|type|actions|actview|rex)$/.test(
+        /^#(home|couts|kpi|nc|secu|saisie|prog|prod|energie|cr|machine|type|actions|actview|rex)$/.test(
           location.hash,
         )
       ) {
