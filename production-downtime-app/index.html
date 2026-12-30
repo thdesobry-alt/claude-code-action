@@ -5177,8 +5177,26 @@
         } catch (e) {}
         return;
       }
+      if (fsSupported) offPending();
       try {
         localStorage.setItem(LOCAL_KEY, JSON.stringify(snapshot()));
+      } catch (e) {}
+    }
+    // saisies faites sans la base : notées à part, ajoutées au dossier à sa prochaine ouverture
+    var offBase = null; // {chemin: contenu à l'ouverture de la page}
+    function offPending() {
+      if (!offBase) return;
+      try {
+        var pend =
+            JSON.parse(localStorage.getItem(PENDING_KEY) || "null") || {},
+          cur = dirSplit(dirStores());
+        Object.keys(Object.assign({}, cur, offBase)).forEach(function (p) {
+          var mine = dirNorm(cur[p]);
+          if (pend[p]) pend[p].mine = mine;
+          else if (!eq(mine, offBase[p] || {}))
+            pend[p] = { base: offBase[p] || {}, mine: mine };
+        });
+        localStorage.setItem(PENDING_KEY, JSON.stringify(pend));
       } catch (e) {}
     }
     function dirSchedule(ms) {
@@ -22901,6 +22919,10 @@
       platformRole = "admin";
       applyRole();
       loadLocal();
+      offBase = clone(dirSplit(dirStores()));
+      Object.keys(offBase).forEach(function (p) {
+        offBase[p] = dirNorm(offBase[p]);
+      });
       refresh();
       initFileBase();
       initProdFile();
