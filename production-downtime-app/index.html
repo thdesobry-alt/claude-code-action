@@ -252,6 +252,33 @@
   .home h2 {
     margin: 0 0 8px;
   }
+  .home-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 24px;
+  }
+  .home-top h2 {
+    margin: 0;
+  }
+  .home-cr {
+    padding: 14px 28px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--accent);
+    color: #14201f;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .home-cr:hover {
+    filter: brightness(1.08);
+  }
+  .home-cr:focus-visible {
+    outline: 3px solid var(--bar);
+    outline-offset: 2px;
+  }
   #prEdit {
     scroll-margin-top: 70px; /* sous la barre « ← Menu » */
   }
@@ -1948,11 +1975,6 @@
   .chart .ge-l.lim {
     stroke: var(--danger);
   }
-  .chart .ge-main {
-    fill: var(--bar-soft);
-    stroke: var(--bar);
-    stroke-width: 1;
-  }
   .ch-k.ge-k {
     border-radius: 0;
   }
@@ -1964,10 +1986,6 @@
   }
   .ch-k.ge-k.bad {
     background: var(--danger);
-  }
-  .ch-k.ge-k.main {
-    background: var(--bar-soft);
-    border: 1px solid var(--bar);
   }
   svg.fd-svg {
     max-width: 1000px;
@@ -2306,6 +2324,9 @@
     <button role="tab" data-tab="eau" aria-selected="false">
       Station d'eau
     </button>
+    <button role="tab" data-tab="etsaisie" aria-selected="false">
+      Saisie étiquette
+    </button>
     <button role="tab" data-tab="etiquette" aria-selected="false">
       Étiquette
     </button>
@@ -2358,7 +2379,12 @@
   </div>
   <section data-panel="home" class="stack" hidden>
     <div class="home">
-      <h2>Menu</h2>
+      <div class="home-top">
+        <h2>Menu</h2>
+        <button class="home-cr" id="homeCr" data-go="cr">
+          CR journalier <span aria-hidden="true">→</span>
+        </button>
+      </div>
       <div id="homeMenu"></div>
     </div>
   </section>
@@ -3230,6 +3256,55 @@
     </div>
   </section>
 
+  <section data-panel="etsaisie" class="stack" hidden>
+    <div class="panel stack">
+      <div>
+        <h2>Saisie étiquette : statistiques robot ALPA</h2>
+        <p class="hint">
+          Le % étiquette et le graphique sont dans Analyse › Process ›
+          Étiquette.
+        </p>
+      </div>
+      <div class="stack" id="etPasteBox">
+        <p class="hint">
+          Collez le relevé tel quel : une ligne par date et équipe (date,
+          équipe, cycle robot, cycle complet, étiquette écartée, exclus robot
+          minute, exclus double, tentative soudure, % utilisé, % cycle complet /
+          cycle robot). Les lignes d'en-tête sont ignorées. Une ligne déjà
+          enregistrée (même date, même équipe) est remplacée.
+        </p>
+        <textarea
+          class="paste"
+          id="etPaste"
+          style="min-height: 120px; font-family: monospace"
+          placeholder="STATISTIQUES ROBOT ALPA&#10;27/11/2026 3 322 323 0 0 0 0 100 100&#10;27/11/2026 1 416 406 0 9 9 5 96 98"
+        ></textarea>
+        <div class="row" style="margin-top: 6px">
+          <button class="btn primary" id="etPasteAdd" disabled>
+            Enregistrer ces lignes
+          </button>
+          <span class="muted" id="etPasteInfo"></span>
+        </div>
+      </div>
+    </div>
+    <div class="panel stack">
+      <div class="row" style="justify-content: space-between">
+        <h2 class="cr-h">Journées enregistrées</h2>
+        <div class="row">
+          <button class="btn" id="etsPrev" aria-label="Mois précédent">
+            ◀
+          </button>
+          <strong
+            id="etsMonth"
+            style="min-width: 140px; text-align: center"
+          ></strong>
+          <button class="btn" id="etsNext" aria-label="Mois suivant">▶</button>
+        </div>
+      </div>
+      <div class="scroll" id="etsTable"></div>
+    </div>
+  </section>
+
   <section data-panel="etiquette" class="stack" hidden>
     <div class="panel stack">
       <div
@@ -3255,30 +3330,6 @@
           <button class="btn" id="etCopy">Copier pour Excel</button>
         </div>
       </div>
-      <details id="etPasteBox">
-        <summary>
-          <strong>Coller les statistiques robot ALPA</strong>
-        </summary>
-        <p class="hint">
-          Collez le relevé tel quel : une ligne par date et équipe (date,
-          équipe, cycle robot, cycle complet, étiquette écartée, exclus robot
-          minute, exclus double, tentative soudure, % utilisé, % cycle complet /
-          cycle robot). Les lignes d'en-tête sont ignorées. Une ligne déjà
-          enregistrée (même date, même équipe) est remplacée.
-        </p>
-        <textarea
-          class="paste"
-          id="etPaste"
-          style="min-height: 120px; font-family: monospace"
-          placeholder="STATISTIQUES ROBOT ALPA&#10;27/11/2026 3 322 323 0 0 0 0 100 100&#10;27/11/2026 1 416 406 0 9 9 5 96 98"
-        ></textarea>
-        <div class="row" style="margin-top: 6px">
-          <button class="btn primary" id="etPasteAdd" disabled>
-            Enregistrer ces lignes
-          </button>
-          <span class="muted" id="etPasteInfo"></span>
-        </div>
-      </details>
       <div class="kpis" id="etKpis"></div>
     </div>
     <div class="panel stack">
@@ -4274,12 +4325,17 @@
       csaisie: 1,
       actions: 1,
       nc: 1,
-      etiquette: 1,
+      etsaisie: 1,
       eausaisie: 1,
       kpi: 1,
     };
     // menus scindés en Saisie / Analyse : un profil enregistré avant la séparation garde l'accès aux deux
-    var MENU_SPLIT = { gazelec: "energie", eausaisie: "eau", ncstat: "nc" };
+    var MENU_SPLIT = {
+      gazelec: "energie",
+      eausaisie: "eau",
+      ncstat: "nc",
+      etsaisie: "etiquette",
+    };
     var PROF_BASE = {
       viewer: { name: "Lecture seule", kind: "viewer", menus: {} },
       desobry: { name: "Desobry", kind: "admin", menus: {} },
@@ -9592,86 +9648,6 @@
           : "")
       );
     }
-    function geUseChart(k, P) {
-      var max = 0;
-      P.rows.forEach(function (r) {
-        max = Math.max(max, (r.s[k].prod || 0) + (r.s[k].main || 0));
-      });
-      if (!max) return "";
-      var W = 1000,
-        H = 210,
-        L = 78,
-        R = 12,
-        T0 = 20,
-        B0 = 26,
-        F = geFrame(
-          geNiceTop(max * 1.02),
-          GE[k].t + " consommé, production et maintien",
-          W,
-          H,
-          L,
-          R,
-          T0,
-          B0,
-        ),
-        Y = F.Y,
-        h = F.h,
-        bw = (W - L - R) / P.rows.length,
-        u = enUnit(k);
-      P.rows.forEach(function (r, i) {
-        var a = r.s[k].prod || 0,
-          b = r.s[k].main || 0,
-          x = L + i * bw,
-          w = Math.min(bw * 0.72, 40);
-        function rect(cls, lo, hi) {
-          return hi > lo
-            ? '<rect class="' +
-                cls +
-                '" x="' +
-                (x + (bw - w) / 2) +
-                '" y="' +
-                Y(hi) +
-                '" width="' +
-                w +
-                '" height="' +
-                (Y(lo) - Y(hi)) +
-                '" />'
-            : "";
-        }
-        h +=
-          "<g><title>" +
-          esc(r.name) +
-          " : production " +
-          fmtNum(a, 0) +
-          " " +
-          esc(u) +
-          " · maintien " +
-          fmtNum(b, 0) +
-          " " +
-          esc(u) +
-          "</title>" +
-          rect("bar", 0, a) +
-          rect("ge-main", a, a + b) +
-          '</g><text x="' +
-          (x + bw / 2) +
-          '" y="' +
-          (H - 8) +
-          '" text-anchor="middle">' +
-          r.x +
-          "</text>";
-      });
-      return (
-        '<h3 class="ea-gh">Consommation ' +
-        (P.year ? "par mois" : "par journée") +
-        "</h3>" +
-        h +
-        '<text x="' +
-        L +
-        '" y="11">' +
-        esc(u) +
-        '</text></svg></div></div><div class="ch-legend"><span><i class="ch-k ea-k-bar"></i>Production</span><span><i class="ch-k ge-k main"></i>Maintien</span></div>'
-      );
-    }
     function geSection(k, P) {
       var o = P.tot[k],
         u = enUnit(k),
@@ -9681,8 +9657,7 @@
         n = 0,
         ok = 0,
         bad = 0,
-        st = kpiState(k, o.ratio),
-        all = (o.prod || 0) + (o.main || 0);
+        st = kpiState(k, o.ratio);
       P.rows.forEach(function (r) {
         var s = kpiState(k, r.s[k].ratio);
         if (!s) return;
@@ -9740,13 +9715,6 @@
                 : "économisés pour les tonnes produites",
             )
           : "") +
-        tile(
-          "Consommation totale",
-          fmtNum(all, 0) + " " + esc(u),
-          "dont maintien " +
-            fmtNum(o.main || 0, 0) +
-            (all ? " (" + pct((o.main || 0) / all) + ")" : ""),
-        ) +
         "</div>" +
         (lims.length
           ? ""
@@ -9760,8 +9728,7 @@
         '<h3 class="ea-gh">Consommation par tonne produite, ' +
         (P.year ? "par mois" : "par journée") +
         "</h3>" +
-        geRatioChart(k, P) +
-        geUseChart(k, P)
+        geRatioChart(k, P)
       );
     }
     function geHasRow(r) {
@@ -15670,6 +15637,7 @@
         tab === "equipes" ||
         tab === "soudeuse" ||
         tab === "etiquette" ||
+        tab === "etsaisie" ||
         tab === "pc10" ||
         tab === "eau" ||
         tab === "cr" ||
@@ -15696,6 +15664,7 @@
       if (tab === "rotation") renderRotation();
       if (tab === "soudeuse") renderSoudeuse();
       if (tab === "etiquette") renderEtiquette();
+      if (tab === "etsaisie") renderEtSaisie();
       if (tab === "pc10") renderPC10();
       if (tab === "eau") renderEau();
       if (tab === "equipes") renderEquipes();
@@ -20176,7 +20145,7 @@
     // config/etiq = {items: {"AAAA-MM-JJ|équipe": {day, eq, cr, cc, ecart, exMin, exDbl, tent, pU, pC, at, by}}}
     // % étiquette (journée) = (nb fardeaux − (Σ cycle robot − Σ cycle complet)) / nb fardeaux
     function canEtiq() {
-      return isAdmin() || hasExtra("etiquette");
+      return isAdmin() || hasExtra("etsaisie");
     }
     function etParse(text) {
       var ok = [],
@@ -20284,7 +20253,6 @@
       var m = etMonthVal(),
         ae = document.activeElement;
       if (!(ae && ae.id === "etMonth")) $("etMonth").value = m;
-      $("etPasteBox").hidden = !canEtiq();
       var rows = etDays(m);
       etLastRows = rows;
       var N = 0,
@@ -20307,7 +20275,7 @@
         $("etChart").innerHTML = "";
         $("etTable").innerHTML =
           '<div class="empty">Aucune statistique robot enregistrée pour ce mois.' +
-          (canEtiq() ? " Collez le relevé ci-dessus." : "") +
+          (canEtiq() ? " Collez le relevé dans Saisie › Étiquette." : "") +
           "</div>";
         return;
       }
@@ -20445,12 +20413,9 @@
       } else
         $("etChart").innerHTML =
           '<p class="muted">Importez les listes fardeaux de ces journées (menu Saisie des fardeaux) pour calculer le % étiquette.</p>';
-      var ed = canEtiq();
       // une ligne par journée (toutes équipes confondues)
       $("etTable").innerHTML =
-        '<table class="et-table"><thead><tr><th>Journée</th><th class="num">Cycle robot</th><th class="num">Cycle complet</th><th class="num">Incomplets</th><th class="num">Étiquette écartée</th><th class="num">Exclus robot minute</th><th class="num">Exclus double</th><th class="num">Tentative soudure</th><th class="num">% cycle complet</th><th class="num">Fardeaux</th><th class="num">% étiquette</th>' +
-        (ed ? "<th></th>" : "") +
-        "</tr></thead><tbody>" +
+        '<table class="et-table"><thead><tr><th>Journée</th><th class="num">Cycle robot</th><th class="num">Cycle complet</th><th class="num">Incomplets</th><th class="num">Étiquette écartée</th><th class="num">Exclus robot minute</th><th class="num">Exclus double</th><th class="num">Tentative soudure</th><th class="num">% cycle complet</th><th class="num">Fardeaux</th><th class="num">% étiquette</th></tr></thead><tbody>' +
         rows
           .slice()
           .reverse()
@@ -20480,18 +20445,64 @@
                 : d.n) +
               '</td><td class="num"><strong>' +
               (d.pct == null ? "—" : kpiSpan("etiq", d.pct * 100, pct(d.pct))) +
-              "</strong></td>" +
-              (ed
-                ? '<td><button class="linkbtn" data-et-del="' +
-                  d.day +
-                  '">Supprimer</button></td>'
-                : "") +
-              "</tr>"
+              "</strong></td></tr>"
             );
           })
           .join("") +
         "</tbody></table>";
     }
+    // ---- saisie : journées enregistrées ----
+    function renderEtSaisie() {
+      var m = etMonthVal(),
+        rows = etDays(m).reverse(),
+        ed = canEtiq();
+      $("etPasteBox").hidden = !ed;
+      $("etsMonth").textContent = monthTitle(m);
+      $("etsTable").innerHTML = rows.length
+        ? '<table><thead><tr><th>Journée</th><th>Équipes reçues</th><th class="num">Cycle robot</th><th class="num">Cycle complet</th><th>Liste fardeaux</th>' +
+          (ed ? "<th></th>" : "") +
+          "</tr></thead><tbody>" +
+          rows
+            .map(function (d) {
+              return (
+                "<tr><td>" +
+                frDay(d.day) +
+                "</td><td>" +
+                d.lines
+                  .map(function (x) {
+                    return esc(x.eq);
+                  })
+                  .join(", ") +
+                '</td><td class="num">' +
+                d.cr +
+                '</td><td class="num">' +
+                d.cc +
+                "</td><td>" +
+                (d.n == null
+                  ? '<span class="kpi-warn">Non importée</span>'
+                  : d.n + " fardeaux") +
+                "</td>" +
+                (ed
+                  ? '<td><button class="linkbtn" data-et-del="' +
+                    d.day +
+                    '">Supprimer</button></td>'
+                  : "") +
+                "</tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table>"
+        : '<div class="empty">Aucune statistique robot enregistrée pour ce mois.</div>';
+    }
+    [
+      ["etsPrev", -1],
+      ["etsNext", 1],
+    ].forEach(function (x) {
+      $(x[0]).addEventListener("click", function () {
+        ui.etMonth = moShift(etMonthVal(), x[1]);
+        renderEtSaisie();
+      });
+    });
     $("etPaste").addEventListener("input", function () {
       var r = etParse(this.value);
       $("etPasteAdd").disabled = !r.ok.length;
@@ -20532,7 +20543,7 @@
         renderAll();
       });
     });
-    $("etTable").addEventListener("click", function (e) {
+    $("etsTable").addEventListener("click", function (e) {
       var b = e.target.closest("[data-et-del]");
       if (!b || !canEtiq()) return;
       var day = b.dataset.etDel;
@@ -21971,6 +21982,7 @@
             "Non conformes",
             "Fardeaux non conformes : saisie, copier-coller, fiches PDF",
           ],
+          ["etsaisie", "Étiquette", "Coller les statistiques robot ALPA"],
           [
             "fsaisie",
             "Poids des fardeaux",
@@ -22043,7 +22055,7 @@
               [
                 "etiquette",
                 "Étiquette",
-                "Statistiques robot ALPA (copier-coller), % étiquette par journée",
+                "% étiquette par journée, cycles robot, objectif",
               ],
               [
                 "ncstat",
@@ -22127,6 +22139,7 @@
       csaisie: "Daguenet",
       soudeuse: "Daguenet",
       etiquette: "Daguenet",
+      etsaisie: "Daguenet",
       pc10: "Desobry",
       eau: "Zaino",
     };
@@ -22150,6 +22163,7 @@
     function homeItems(list) {
       return alpha(
         list.filter(function (it) {
+          if (it[0] === "cr") return false; // bouton à part, à côté du titre « Menu »
           var tb = document.querySelector(
             'nav.tabs [data-tab="' + it[0] + '"]',
           );
@@ -22218,6 +22232,7 @@
     }
     var homeHTML = "";
     function renderHome() {
+      $("homeCr").hidden = !canSee("cr");
       var h = alpha(HOME_MENU, 0)
         .map(function (g) {
           if (g[1]) {
@@ -22267,7 +22282,7 @@
         localStorage.setItem(LOCAL_KEY + "-menu", JSON.stringify(ui.homeOpen));
       } catch (err) {}
     });
-    $("homeMenu").addEventListener("click", function (e) {
+    document.querySelector(".home").addEventListener("click", function (e) {
       var b = e.target.closest("[data-go]");
       if (b) {
         setTab(b.dataset.go);
@@ -23840,7 +23855,7 @@
       ui.startHome = true; // l'application s'ouvre sur la page Menu
       if (
         location.hash &&
-        /^#(home|couts|kpi|nc|ncstat|secu|saisie|prog|prod|energie|gazelec|eau|eausaisie|cr|machine|type|actions|actview|rex)$/.test(
+        /^#(home|couts|kpi|nc|ncstat|secu|saisie|prog|prod|energie|gazelec|eau|eausaisie|etiquette|etsaisie|cr|machine|type|actions|actview|rex)$/.test(
           location.hash,
         )
       ) {
