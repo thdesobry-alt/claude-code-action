@@ -1293,6 +1293,13 @@
       .ptgrid input {
         scroll-margin: 70px 40px 40px 230px;
       }
+      .ptgrid td.gone {
+        background: repeating-linear-gradient(
+          135deg,
+          transparent 0 5px,
+          var(--line) 5px 6px
+        );
+      }
       .ptgrid td[data-act="code"] {
         cursor: pointer;
         user-select: none;
@@ -1790,7 +1797,7 @@
         /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
         // { application, format, revision, modifie_le, parametres, agents: {id: agent}, mois: {"AAAA-MM": mois} }
         // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
-        const APP_VERSION = "31/12/2026 (k)";
+        const APP_VERSION = "31/12/2026 (l)";
         const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
         const PICK = {
@@ -2212,9 +2219,14 @@
         const isForfait = (team) => !!S.params.fo?.[team || ""];
         const hoursOf = (team) =>
           S.params.fo?.[team || ""] || S.params.eq?.[team || ""] || S.params.h;
+        // Départ : « fin » est le dernier jour de présence (les anciennes fiches « parti » n'en ont pas).
+        const gone = (a, ds) => !!a.archive && !(a.fin && ds <= a.fin);
+        const fmtFull = (ds) => `${fmtShort(ds)}/${ds.slice(0, 4)}`;
         // Heures prévues pour un agent un jour donné.
         const planned = (a, ds) =>
-          ferie(ds) ? 0 : Number(hoursOf(a.service)[dow(ds)]) || 0;
+          ferie(ds) || gone(a, ds)
+            ? 0
+            : Number(hoursOf(a.service)[dow(ds)]) || 0;
         const fmtH = (h) =>
           Number.isInteger(h)
             ? String(h)
@@ -2235,6 +2247,7 @@
           canWrite: false,
           pt: { text: "", date: "", manual: false },
           delAsk: null,
+          finAsk: null,
           ptDelAsk: null,
         };
         // Le champ « service » d'une fiche est l'équipe ; « ord » est le rang de l'agent dans l'équipe.
@@ -2280,7 +2293,8 @@
         // Heures comptées un jour donné : { h, plan, code?, p? }, ou null s'il n'y a rien à compter.
         // Un code (CP, HM1) annule les heures du jour ; le pointage reste en base et revient au 3e clic.
         function dayOf(a, ds) {
-          const code = codeOf(a.id, ds);
+          // Un code posé après la date de départ ne compte plus.
+          const code = a.fin && gone(a, ds) ? "" : codeOf(a.id, ds);
           if (code) return { h: 0, code };
           const plan = planned(a, ds);
           // Forfait : rempli d'office jusqu'à la veille seulement.
@@ -2408,9 +2422,11 @@
               skip:
                 !a || !ds
                   ? ""
-                  : isForfait(a.service)
-                    ? "forfait, pointage non compté"
-                    : codeOf(a.id, ds) && `en ${codeOf(a.id, ds)} ce jour-là`,
+                  : a.fin && gone(a, ds)
+                    ? `parti le ${fmtFull(a.fin)}`
+                    : isForfait(a.service)
+                      ? "forfait, pointage non compté"
+                      : codeOf(a.id, ds) && `en ${codeOf(a.id, ds)} ce jour-là`,
               plan:
                 a && ds && !isForfait(a.service) && !codeOf(a.id, ds)
                   ? planned(a, ds)
@@ -2532,7 +2548,7 @@
               b.setAttribute("aria-selected", String(b.dataset.tab === S.tab)),
             );
           $("#rot").textContent =
-            `${S.agents.filter((a) => !a.archive).length} agents`;
+            `${S.agents.filter((a) => !gone(a, todayStr())).length} agents`;
           const v = $("#view");
           const act = document.activeElement;
           const fid = act && act.id;
@@ -2616,7 +2632,8 @@
           const s = (n) => (n > 1 ? "s" : "");
           const agents = sortedAgents().filter(
             (a) =>
-              !a.archive || days.some((d) => ptOf(a.id, d) || codeOf(a.id, d)),
+              !gone(a, days[0]) ||
+              days.some((d) => ptOf(a.id, d) || dayOf(a, d)),
           );
           const tsv = [
             "Matricule\tNom\tPrénom\tÉquipe\t" +
@@ -2658,6 +2675,11 @@
                   v: day.code,
                   html: `<td class="num code c-${day.code}"${click} title="${fmtLong(c.ds)} : ${day.code}">${day.code}</td>`,
                 };
+              if (!day && a.fin && gone(a, c.ds))
+                return {
+                  v: "",
+                  html: `<td class="num gone" title="${esc(fullName(a))} : parti le ${fmtFull(a.fin)}"></td>`,
+                };
               if (!day) {
                 const plan = isForfait(a.service) ? 0 : planned(a, c.ds);
                 return {
@@ -2673,7 +2695,7 @@
               };
             });
             const has = days.some((d) => dayOf(a, d));
-            rows += `<tr><td class="mono">${esc(a.mat || "—")}</td><td>${esc(fullName(a))}</td>${cells.map((c) => c.html).join("")}<td class="num"><b>${has ? fmtH(tot) : ""}</b></td></tr>`;
+            rows += `<tr><td class="mono">${esc(a.mat || "—")}</td><td>${esc(fullName(a))}${a.fin && gone(a, days[days.length - 1]) ? ` <span class="muted" title="Dernier jour">→ ${fmtShort(a.fin)}</span>` : ""}</td>${cells.map((c) => c.html).join("")}<td class="num"><b>${has ? fmtH(tot) : ""}</b></td></tr>`;
             tsv.push(
               [
                 a.mat || "",
@@ -2817,12 +2839,16 @@
           <td>${field(a, "nom", "Nom")}</td>
           <td>${field(a, "prenom", "Prénom")}</td>
           <td>${field(a, "service", "Équipe", 'list="teams"')}</td>
-          <td><label class="check"><input type="checkbox" id="ag-archive-${a.id}" data-ag="${a.id}" data-k="archive" ${a.archive ? "checked" : ""} ${ro}> Parti</label></td>
+          <td>${
+            S.finAsk === a.id
+              ? `<span class="confirm"><label>Dernier jour <input type="date" id="ag-fin" value="${esc(a.fin || "")}"></label><button class="btn sm primary" data-act="agfinyes" data-id="${a.id}">Valider</button><button class="btn sm" data-act="agfinno">Annuler</button></span>`
+              : `<span class="confirm"><label class="check"><input type="checkbox" id="ag-archive-${a.id}" data-act="${a.archive ? "agback" : "agfin"}" data-id="${a.id}" ${a.archive ? "checked" : ""} ${ro}> Parti${a.archive && a.fin ? ` le ${fmtFull(a.fin)}` : ""}</label>${a.archive && S.canWrite ? `<button class="btn sm" data-act="agfin" data-id="${a.id}">${a.fin ? "Modifier" : "Saisir la date"}</button>` : ""}</span>`
+          }</td>
           <td>${
             !S.canWrite
               ? ""
               : S.delAsk === a.id
-                ? `<span class="confirm">Supprimer ?<button class="btn sm danger" data-act="agdelyes" data-id="${a.id}">Oui</button><button class="btn sm" data-act="agdelno">Non</button></span>`
+                ? `<span class="confirm">Supprimer avec son historique ?<button class="btn sm danger" data-act="agdelyes" data-id="${a.id}">Oui</button><button class="btn sm" data-act="agdelno">Non</button></span>`
                 : `<button class="btn sm ghost" data-act="agdel" data-id="${a.id}" aria-label="Supprimer ${esc(fullName(a))}">Supprimer</button>`
           }</td></tr>`;
             })
@@ -2833,7 +2859,7 @@
           return `<div style="display:flex;flex-direction:column;gap:16px">
       <div class="panel">
         <h2>Agents <span class="muted" style="font-family:var(--f-body);font-size:14px;font-weight:500">${list.length}</span></h2>
-        <p class="note">Le matricule doit être celui de la pointeuse (les zéros de tête ne comptent pas). L'équipe regroupe les agents dans le tableau des heures ; les flèches règlent leur ordre. Pour créer une équipe, tapez simplement son nom. « Parti » : l'agent n'apparaît plus, sauf les mois où il a des heures pointées.</p>
+        <p class="note">Le matricule doit être celui de la pointeuse (les zéros de tête ne comptent pas). L'équipe regroupe les agents dans le tableau des heures ; les flèches règlent leur ordre. Pour créer une équipe, tapez simplement son nom. « Parti » : saisissez son dernier jour de présence ; ses heures restent visibles jusqu'à cette date et il n'apparaît plus les mois suivants. « Supprimer » retire aussi son historique du tableau : à réserver aux fiches créées par erreur.</p>
         ${
           S.canWrite
             ? `<div class="addrow" style="margin:8px 0">
@@ -2954,6 +2980,25 @@
             const ds = S.ptDelAsk;
             S.ptDelAsk = null;
             if (ds) await ptDeleteDay(ds);
+          } else if (act === "agfin") {
+            S.finAsk = b.dataset.id;
+            render();
+            $("#ag-fin")?.focus();
+          } else if (act === "agfinno") {
+            S.finAsk = null;
+            render();
+          } else if (act === "agfinyes") {
+            const { id, ...rest } = agentById(b.dataset.id);
+            const fin = $("#ag-fin").value;
+            if (!/^20\d\d-\d\d-\d\d$/.test(fin))
+              return toast("Saisissez la date de son dernier jour");
+            S.finAsk = null;
+            await S.store.set("agents/" + id, { ...rest, archive: true, fin });
+            render();
+          } else if (act === "agback") {
+            const { id, fin, ...rest } = agentById(b.dataset.id);
+            await S.store.set("agents/" + id, { ...rest, archive: false });
+            toast(`${fullName(rest)} n'est plus marqué parti`);
           } else if (act === "month") {
             goMonth(b.dataset.ym);
           } else if (act === "pttsv") {
@@ -2993,7 +3038,7 @@
           } else if (act === "agdelyes") {
             S.delAsk = null;
             await S.store.del("agents/" + b.dataset.id);
-            toast("Agent supprimé (ses heures pointées restent dans la base)");
+            toast("Agent supprimé");
           }
         });
         // L'aperçu se met à jour sans redessiner la zone de collage.
@@ -3030,7 +3075,7 @@
             if (!a) return;
             const { id, ...rest } = a;
             const k = el.dataset.k;
-            const v = el.type === "checkbox" ? el.checked : el.value.trim();
+            const v = el.value.trim();
             if (
               k === "mat" &&
               matKey(v) &&
