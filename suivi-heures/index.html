@@ -1,0 +1,3425 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Suivi des heures</title>
+    <meta
+      name="claude:search"
+      content="Suivi mensuel des heures travaillées d'un personnel de jour, alimenté par copier-coller de l'export de la pointeuse. Tableau jour par jour avec totaux par semaine, écarts avec les heures prévues et export Excel."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='16' y='16' width='480' height='480' rx='104' fill='%231f4e8c'/><circle cx='256' cy='268' r='160' fill='%23ffffff'/><circle cx='256' cy='268' r='128' fill='none' stroke='%23d6e2f2' stroke-width='16'/><path d='M256 172v100l70 44' fill='none' stroke='%231f4e8c' stroke-width='30' stroke-linecap='round' stroke-linejoin='round'/><rect x='216' y='70' width='80' height='40' rx='14' fill='%23ffffff'/></svg>"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow+Semi+Condensed:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    />
+    <style>
+      /* Layout : barre de commande en haut, onglets, grille mensuelle défilante à colonne agent figée, tiroir latéral pour éditer une journée. */
+      :root {
+        --bg: #f3f5f3;
+        --surface: #ffffff;
+        --surface-2: #eceff0;
+        --line: #d9dedc;
+        --line-strong: #b9c1be;
+        --fg: #182024;
+        --muted: #5d6a6f;
+        --accent: #0e6a5b;
+        --accent-fg: #ffffff;
+        --accent-soft: #d6ece6;
+        --day-fg: #7a4800;
+        --day-bg: #ffe2a8;
+        --night-fg: #eef0ff;
+        --night-bg: #2f347a;
+        --cp-fg: #1c6a33;
+        --cp-bg: #d3eedb;
+        --rtt-fg: #1d5b71;
+        --rtt-bg: #d4eaf3;
+        --mal-fg: #982a1f;
+        --mal-bg: #f8d8d4;
+        --abs-fg: #5a3b7a;
+        --abs-bg: #e9def4;
+        --weekend: #e7ebe9;
+        --bad: #c2321f;
+        --warn: #a66300;
+        --good: #1c7a3c;
+        --mf-j-bg: #ffc7a8;
+        --mf-j-fg: #8a2a00;
+        --mf-n-bg: #7a2a12;
+        --mf-n-fg: #ffe1d2;
+        --mf-row: #fbe6dc;
+        --cal-head: #2d7a76;
+        --cal-head-fg: #ffffff;
+        --cal-closed: #2aa5b5;
+        --cal-right: #dedbc6;
+        --hl: #dceee8;
+        --xtra: #1673c9;
+        --xtra-row: #e1ecf8;
+        --pv-m: #1e8a43;
+        --pv-f: #f29a1f;
+        --pv-n: #d23a26;
+        --pv-x: #111414;
+        --shadow: 0 10px 40px rgba(20, 30, 30, 0.18);
+        --f-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+        --f-body: "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif;
+        --f-mono:
+          "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #111618;
+          --surface: #192023;
+          --surface-2: #20282c;
+          --line: #2c373b;
+          --line-strong: #43514f;
+          --fg: #e4eae7;
+          --muted: #92a09b;
+          --accent: #4cc0a6;
+          --accent-fg: #0b1513;
+          --accent-soft: #173a33;
+          --day-fg: #ffd28a;
+          --day-bg: #4a3410;
+          --night-fg: #d3d6ff;
+          --night-bg: #2c3172;
+          --cp-fg: #93dcaa;
+          --cp-bg: #173b23;
+          --rtt-fg: #94d1e8;
+          --rtt-bg: #15374a;
+          --mal-fg: #f5a69c;
+          --mal-bg: #4a1c18;
+          --abs-fg: #cfb5ec;
+          --abs-bg: #33264a;
+          --weekend: #1d2427;
+          --bad: #ff7a66;
+          --warn: #f0b04a;
+          --good: #6fd391;
+          --mf-j-bg: #5a2a14;
+          --mf-j-fg: #ffc9a8;
+          --mf-n-bg: #8a3416;
+          --mf-n-fg: #ffe1d2;
+          --mf-row: #2a1d18;
+          --cal-head: #1f5b58;
+          --cal-head-fg: #e8f3f1;
+          --cal-closed: #16606a;
+          --cal-right: #3a372b;
+          --hl: #1f3a34;
+          --xtra: #63aef0;
+          --xtra-row: #182a3c;
+          --pv-m: #23944a;
+          --pv-f: #f0a43a;
+          --pv-n: #d9452f;
+          --pv-x: #000000;
+          --shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #111618;
+        --surface: #192023;
+        --surface-2: #20282c;
+        --line: #2c373b;
+        --line-strong: #43514f;
+        --fg: #e4eae7;
+        --muted: #92a09b;
+        --accent: #4cc0a6;
+        --accent-fg: #0b1513;
+        --accent-soft: #173a33;
+        --day-fg: #ffd28a;
+        --day-bg: #4a3410;
+        --night-fg: #d3d6ff;
+        --night-bg: #2c3172;
+        --cp-fg: #93dcaa;
+        --cp-bg: #173b23;
+        --rtt-fg: #94d1e8;
+        --rtt-bg: #15374a;
+        --mal-fg: #f5a69c;
+        --mal-bg: #4a1c18;
+        --abs-fg: #cfb5ec;
+        --abs-bg: #33264a;
+        --weekend: #1d2427;
+        --bad: #ff7a66;
+        --warn: #f0b04a;
+        --good: #6fd391;
+        --mf-j-bg: #5a2a14;
+        --mf-j-fg: #ffc9a8;
+        --mf-n-bg: #8a3416;
+        --mf-n-fg: #ffe1d2;
+        --mf-row: #2a1d18;
+        --cal-head: #1f5b58;
+        --cal-head-fg: #e8f3f1;
+        --cal-closed: #16606a;
+        --cal-right: #3a372b;
+        --hl: #1f3a34;
+        --xtra: #63aef0;
+        --xtra-row: #182a3c;
+        --pv-m: #23944a;
+        --pv-f: #f0a43a;
+        --pv-n: #d9452f;
+        --pv-x: #000000;
+        --shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--f-body);
+        font-size: 15px;
+        line-height: 1.4;
+      }
+      .app {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding-inline: 16px;
+        padding-block: 16px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--f-display);
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        margin: 0;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: 30px;
+        line-height: 1;
+      }
+      h2 {
+        font-size: 22px;
+      }
+      h3 {
+        font-size: 17px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .mono {
+        font-family: var(--f-mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .label {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      /* En-tête */
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 20px;
+      }
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        margin-right: auto;
+      }
+      .brand .rot {
+        font-family: var(--f-mono);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .monthnav {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .monthnav .m {
+        font-family: var(--f-display);
+        font-size: 22px;
+        font-weight: 700;
+        min-width: 170px;
+        text-align: center;
+        text-transform: capitalize;
+      }
+      .btn {
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        border-radius: 6px;
+        padding: 6px 12px;
+        font-weight: 600;
+      }
+      .btn:hover {
+        border-color: var(--accent);
+      }
+      .btn.primary {
+        background: var(--accent);
+        color: var(--accent-fg);
+        border-color: var(--accent);
+      }
+      .btn.ghost {
+        border-color: transparent;
+        background: transparent;
+      }
+      .btn.danger {
+        color: var(--bad);
+      }
+      .btn.sm {
+        padding: 3px 8px;
+        font-size: 13px;
+      }
+      .btn[disabled] {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .iconbtn {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        display: inline-grid;
+        place-items: center;
+        font-size: 18px;
+      }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        border-bottom: 1px solid var(--line);
+        overflow-x: auto;
+      }
+      .tab {
+        border: 0;
+        background: none;
+        padding: 8px 14px;
+        font-weight: 600;
+        color: var(--muted);
+        border-bottom: 3px solid transparent;
+        margin-bottom: -1px;
+        white-space: nowrap;
+      }
+      .tab[aria-selected="true"] {
+        color: var(--fg);
+        border-bottom-color: var(--accent);
+      }
+      .banner {
+        padding: 8px 12px;
+        border-radius: 6px;
+        background: var(--surface-2);
+        font-size: 14px;
+      }
+
+      /* Codes de poste */
+      .c {
+        display: inline-grid;
+        place-items: center;
+        font-family: var(--f-mono);
+        font-weight: 600;
+        font-size: 12px;
+        border-radius: 4px;
+      }
+      .c-J {
+        background: var(--day-bg);
+        color: var(--day-fg);
+      }
+      .c-N {
+        background: var(--night-bg);
+        color: var(--night-fg);
+      }
+      .c-R {
+        color: var(--muted);
+      }
+      .c-CP {
+        background: var(--cp-bg);
+        color: var(--cp-fg);
+      }
+      .c-RCR {
+        background: var(--rtt-bg);
+        color: var(--rtt-fg);
+      }
+      .c-MAL {
+        background: var(--mal-bg);
+        color: var(--mal-fg);
+      }
+      .c-FOR {
+        background: var(--abs-bg);
+        color: var(--abs-fg);
+      }
+      .c-MJ {
+        background: var(--mf-j-bg);
+        color: var(--mf-j-fg);
+      }
+      .c-MN {
+        background: var(--mf-n-bg);
+        color: var(--mf-n-fg);
+      }
+      .plan tr.xrow th,
+      .plan tr.xrow td {
+        background: var(--xtra-row);
+      }
+      .cell.xtra {
+        background-image: linear-gradient(
+          315deg,
+          var(--xtra) 0 7px,
+          var(--surface) 7px 9px,
+          transparent 9px
+        );
+      }
+      .plan tr.mfrow th,
+      .plan tr.mfrow td {
+        background: var(--mf-row);
+      }
+      .c-ANA {
+        background: var(--bad);
+        color: var(--surface);
+      }
+      .plan .cell.cmt {
+        background-image: linear-gradient(
+          135deg,
+          var(--warn) 0 7px,
+          var(--surface) 7px 9px,
+          transparent 9px
+        );
+      }
+      .plan .cell.nd {
+        box-shadow: inset 0 0 0 2px var(--bad);
+      }
+      .plan .cell.c-R.nd {
+        color: var(--bad);
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .cell.c-R.nd::after {
+        content: none;
+      }
+      .plan .cell.dm {
+        outline: 2px dashed var(--warn);
+        outline-offset: -2px;
+      }
+      .plan .cell.c-R.dm {
+        color: var(--warn);
+        font-weight: 700;
+      }
+      .cell.c-R.dm::after {
+        content: none;
+      }
+      .dm-mark {
+        display: inline-grid;
+        place-items: center;
+        width: 30px;
+        height: 20px;
+        border-radius: 4px;
+        outline: 2px dashed var(--warn);
+        outline-offset: -2px;
+        color: var(--warn);
+        font-family: var(--f-mono);
+        font-size: 12px;
+        font-weight: 700;
+        font-style: normal;
+      }
+      .nd-mark {
+        display: inline-grid;
+        place-items: center;
+        width: 30px;
+        height: 20px;
+        border-radius: 4px;
+        box-shadow: inset 0 0 0 2px var(--bad);
+        color: var(--bad);
+        font-family: var(--f-mono);
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .cmt-mark {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 3px;
+        background: linear-gradient(135deg, var(--warn) 0 6px, transparent 6px);
+      }
+      .cmt-txt {
+        white-space: pre-wrap;
+        background: var(--surface-2);
+        border-left: 3px solid var(--warn);
+        border-radius: 4px;
+        padding: 6px 10px;
+        font-size: 14px;
+      }
+
+      /* Bandeau résumé */
+      .summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .todo {
+        flex: 1 1 420px;
+        min-width: 0;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .todo-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .todo-item {
+        border: 1px solid var(--bad);
+        color: var(--fg);
+        background: var(--surface);
+        border-radius: 999px;
+        padding: 3px 10px 3px 4px;
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 13px;
+      }
+      .todo-item .c {
+        width: 30px;
+        height: 20px;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        align-items: center;
+        font-size: 13px;
+        color: var(--muted);
+        padding-top: 4px;
+      }
+      .legend .c {
+        width: 30px;
+        height: 20px;
+      }
+      .legend span {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+
+      /* Grille */
+      .gridwrap {
+        overflow: auto;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        max-height: calc(100vh - 210px);
+        min-height: 320px;
+      }
+      table.plan {
+        border-collapse: separate;
+        border-spacing: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .plan th,
+      .plan td {
+        padding: 0;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+      }
+      .plan thead th {
+        position: sticky;
+        top: 0;
+        height: 20px;
+        z-index: 3;
+        background: var(--surface);
+        border-bottom: 1px solid var(--line-strong);
+      }
+      .plan .name {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        text-align: left;
+        min-width: 260px;
+        max-width: 260px;
+        padding: 4px 10px;
+        border-right: 1px solid var(--line-strong);
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .plan thead tr + tr th {
+        top: 20px;
+      }
+      .plan thead .name {
+        z-index: 4;
+      }
+      .plan .name .mat {
+        font-family: var(--f-mono);
+        font-size: 11px;
+        color: var(--muted);
+        margin-right: 6px;
+      }
+      .fn {
+        display: inline-block;
+        max-width: 88px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: bottom;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-radius: 3px;
+        padding: 0 4px;
+        margin-right: 6px;
+      }
+      .plan .dh {
+        width: 34px;
+        min-width: 34px;
+        text-align: center;
+        font-weight: 500;
+        padding: 4px 0;
+      }
+      .plan .dh small {
+        display: block;
+        font-size: 10px;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+      .plan .dh b {
+        font-family: var(--f-mono);
+        font-size: 13px;
+      }
+      .plan .dh.today b {
+        background: var(--accent);
+        color: var(--accent-fg);
+        border-radius: 4px;
+        padding: 0 4px;
+      }
+      .plan .wkstart {
+        border-left: 2px solid var(--line-strong);
+      }
+      .plan .we {
+        background: var(--weekend);
+      }
+      .plan td.d {
+        text-align: center;
+        height: 30px;
+      }
+      .plan .tot {
+        min-width: 64px;
+        text-align: right;
+        padding: 0 10px;
+        font-family: var(--f-mono);
+        font-size: 13px;
+        border-left: 1px solid var(--line-strong);
+      }
+      .plan .wkno {
+        font-family: var(--f-mono);
+        font-size: 10px;
+        color: var(--muted);
+        text-align: left;
+        padding: 2px 4px;
+      }
+      .plan tr.team th,
+      .plan tr.team td {
+        background: var(--surface-2);
+        border-top: 1px solid var(--line-strong);
+      }
+      .plan tr.team .name {
+        font-family: var(--f-display);
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .plan tr.team .name small {
+        font-family: var(--f-body);
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 500;
+        margin-left: 6px;
+      }
+      .cell {
+        width: 30px;
+        height: 24px;
+        border: 0;
+        padding: 0;
+        position: relative;
+      }
+      .plan td.out {
+        background: repeating-linear-gradient(
+          135deg,
+          var(--surface-2) 0 4px,
+          var(--surface) 4px 8px
+        );
+      }
+      .plan .name small.hist {
+        display: block;
+        font-size: 10.5px;
+        color: var(--warn);
+        line-height: 1.1;
+      }
+      .finfield {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+      }
+      .list tr.moverow td {
+        background: var(--accent-soft);
+        white-space: normal;
+      }
+      /* Survol : quadrillage ligne + colonne, cellule survolée encadrée (façon tableur). */
+      .plan tr.hl-row > th,
+      .plan tr.hl-row > td,
+      .plan .hl-col {
+        background-color: var(--hl) !important;
+        background-image: none;
+      }
+      .plan td.hl-cell {
+        box-shadow: inset 0 0 0 2px var(--accent);
+      }
+      .plan th.dh.hl-col b,
+      .plan tr.hl-row > th.name {
+        color: var(--accent);
+      }
+      /* Onglet Calendaire */
+      table.cal {
+        border-collapse: collapse;
+        width: 100%;
+        min-width: 900px;
+        font-size: 13px;
+      }
+      .cal th,
+      .cal td {
+        border: 1px solid var(--line-strong);
+        padding: 0;
+        height: 24px;
+      }
+      .cal .cal-top th {
+        font-family: var(--f-display);
+        font-size: 20px;
+        font-weight: 600;
+        padding: 6px;
+        background: var(--surface);
+      }
+      .cal .cal-days th {
+        background: var(--cal-head);
+        color: var(--cal-head-fg);
+        font-family: var(--f-mono);
+        font-size: 12px;
+        padding: 3px;
+        width: 9%;
+      }
+      .cal .cal-days th.today {
+        text-decoration: underline;
+      }
+      .cal tr.cal-band th {
+        background: var(--cal-head);
+        color: var(--cal-head-fg);
+        font-family: var(--f-display);
+        font-size: 17px;
+        padding: 4px 8px;
+        border-top: 3px solid var(--fg);
+      }
+      .cal tr.cal-band small {
+        display: block;
+        font-family: var(--f-body);
+        font-size: 11px;
+        font-weight: 500;
+        opacity: 0.85;
+      }
+      .cal .cal-n {
+        width: 28px;
+        text-align: center;
+        font-family: var(--f-mono);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .cal .cal-name {
+        width: 150px;
+        padding: 0 6px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 150px;
+      }
+      .cal td.cal-r,
+      .cal th.cal-r {
+        background: var(--cal-right);
+      }
+      .cal tr.cal-band th.cal-r {
+        background: var(--cal-right);
+        color: var(--fg);
+      }
+      .cal td.cal-closed {
+        background: var(--cal-closed);
+      }
+      .cal td.cal-right {
+        background: var(--cal-right);
+      }
+      .cal td.cal-left {
+        background: var(--surface);
+      }
+      .cal tr.cal-extra td {
+        border-bottom: 3px solid var(--fg);
+        font-size: 12px;
+        padding: 2px 6px;
+      }
+      .cal tr.cal-extra small {
+        color: var(--muted);
+      }
+      .cal-btn {
+        display: block;
+        width: 100%;
+        min-height: 22px;
+        border: 0;
+        background: transparent;
+        padding: 1px 4px;
+        font-size: 11.5px;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* Croix de survol : ligne et colonne de la case survolée. */
+      .cal tr.hl-row > td:not(.cal-closed),
+      .cal td[data-col].hl-col:not(.cal-closed) {
+        background-color: var(--hl) !important;
+      }
+      .cal tr.hl-row > td.cal-name {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .cal tr.cal-days th.hl-col {
+        background: var(--accent) !important;
+        color: var(--accent-fg) !important;
+      }
+      .cal td.hl-cell {
+        box-shadow: inset 0 0 0 2px var(--accent);
+      }
+      .cal-btn:hover {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      .cal-btn.cal-repl {
+        color: var(--good);
+        font-weight: 600;
+      }
+      .cal-btn.cal-open {
+        color: var(--bad);
+        font-weight: 700;
+      }
+      .cal-btn.cal-part,
+      .cal-btn.cal-dm {
+        color: var(--warn);
+        font-weight: 600;
+      }
+      .reports {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        align-items: center;
+      }
+      .wkrep {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        border-radius: 6px;
+        padding: 3px 4px 3px 8px;
+        font-size: 13px;
+      }
+      .wkrep .btn {
+        min-width: 28px;
+      }
+      .plan tr.team.pool th,
+      .plan tr.team.pool td {
+        background: var(--accent-soft);
+      }
+      .cell.pool.c-R::after {
+        content: none;
+      }
+      button.c-R {
+        background: transparent;
+      }
+      .cell.c-R::after {
+        content: "·";
+        font-size: 16px;
+        line-height: 1;
+      }
+      .plan button.cell:hover {
+        outline: 2px solid var(--accent);
+        outline-offset: -1px;
+      }
+      .cell.ovr {
+        box-shadow: inset 0 -3px 0 var(--accent);
+      }
+      .cell.rp {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      .cell.need::before {
+        content: "";
+        position: absolute;
+        top: -3px;
+        right: -3px;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--bad);
+        border: 2px solid var(--surface);
+      }
+      .cell.part::after {
+        content: "";
+        position: absolute;
+        left: 2px;
+        top: 4px;
+        bottom: 4px;
+        width: 3px;
+        border-radius: 2px;
+        background: var(--bad);
+      }
+      .cell.cov::before {
+        content: "";
+        position: absolute;
+        top: -3px;
+        right: -3px;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--good);
+        border: 2px solid var(--surface);
+      }
+      .plan tr.staff th,
+      .plan tr.staff td {
+        background: var(--surface-2);
+      }
+      .plan tr.staff:first-of-type th {
+        border-top: 2px solid var(--line-strong);
+      }
+      .staffn {
+        font-family: var(--f-mono);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .hrs .staffn {
+        font-size: 10.5px;
+        letter-spacing: -0.02em;
+      }
+      .staffn.low {
+        color: var(--bad);
+      }
+      .staffn.high {
+        color: var(--warn);
+      }
+      .staffn.ok {
+        color: var(--good);
+      }
+      .empty {
+        padding: 32px 20px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        align-items: center;
+      }
+      .empty p {
+        max-width: 52ch;
+        margin: 0;
+      }
+
+      /* Popover équipe */
+      .pop {
+        position: fixed;
+        z-index: 30;
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        box-shadow: var(--shadow);
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 220px;
+      }
+      .pop .row {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      /* Tiroir */
+      .scrim {
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 16, 16, 0.35);
+        z-index: 20;
+      }
+      .drawer {
+        position: fixed;
+        z-index: 21;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(440px, 100%);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        display: flex;
+        flex-direction: column;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .drawer header {
+        padding: 16px 18px 12px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .drawer header > div {
+        flex: 1;
+        min-width: 0;
+      }
+      .drawer .body {
+        overflow-y: auto;
+        padding: 14px 18px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .sec {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .choice {
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        border-radius: 6px;
+        padding: 6px 10px;
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .choice .c {
+        min-width: 30px;
+        height: 22px;
+        padding: 0 4px;
+      }
+      .choice[aria-pressed="true"] {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+      .choice:hover {
+        border-color: var(--accent);
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 12px;
+        font-size: 14px;
+      }
+      .kv dt {
+        color: var(--muted);
+      }
+      .kv dd {
+        margin: 0;
+      }
+      .range {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: end;
+      }
+      .range label {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      input[type="date"],
+      input[type="text"],
+      input[type="number"],
+      select,
+      textarea {
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        padding: 5px 8px;
+      }
+      textarea {
+        width: 100%;
+        min-height: 110px;
+        font-family: var(--f-mono);
+        font-size: 13px;
+      }
+      .check {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 14px;
+      }
+      .cands {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .cand {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px 10px;
+      }
+      .cand > div {
+        flex: 1;
+        min-width: 0;
+      }
+      .cand .who {
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cand .meta {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .flag {
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 0 6px;
+        border-radius: 4px;
+        margin-right: 4px;
+      }
+      .flag.bad {
+        color: var(--bad);
+        border: 1px solid var(--bad);
+      }
+      .flag.warn {
+        color: var(--warn);
+        border: 1px solid var(--warn);
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .seg button {
+        border: 0;
+        background: var(--surface);
+        padding: 4px 10px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--accent);
+        color: var(--accent-fg);
+      }
+      .note {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .linkbtn {
+        border: 0;
+        background: none;
+        color: var(--accent);
+        padding: 0;
+        font-weight: 600;
+        text-decoration: underline;
+      }
+
+      /* Panneaux */
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      /* Onglet Agents : tableau large à gauche, formulaires étroits à droite. */
+      .cols.agentcols {
+        grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+      }
+      .agentcols .addrow label,
+      .agentcols .addrow input,
+      .agentcols .addrow select {
+        width: 100%;
+      }
+      .agentcols .addrow label {
+        flex: 1 1 100%;
+      }
+      @media (max-width: 1100px) {
+        .cols.agentcols {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .tablewrap {
+        overflow-x: auto;
+      }
+      table.list {
+        border-collapse: collapse;
+        width: 100%;
+        font-variant-numeric: tabular-nums;
+      }
+      .list th,
+      .list td {
+        text-align: left;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .list th {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .list td.num,
+      .list th.num {
+        text-align: right;
+        font-family: var(--f-mono);
+      }
+      .list input[type="text"] {
+        width: 100%;
+        min-width: 90px;
+      }
+      .list tr.grp td {
+        background: var(--surface-2);
+        font-family: var(--f-display);
+        font-weight: 700;
+        font-size: 16px;
+      }
+      /* Onglet Pointage : collage de l'export de la pointeuse. */
+      .ptpaste {
+        width: 100%;
+        min-height: 150px;
+        font-family: var(--f-mono);
+        font-size: 12px;
+        white-space: pre;
+        overflow-x: auto;
+        padding: 8px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--fg);
+      }
+      .ptgrid th,
+      .ptgrid td {
+        padding: 4px 5px;
+      }
+      .ptgrid td.num,
+      .ptgrid th.num {
+        text-align: center;
+      }
+      .ptgrid .we {
+        background: var(--weekend);
+      }
+      .ptgrid .wk {
+        background: var(--surface-2);
+        font-weight: 700;
+        border-left: 2px solid var(--line-strong);
+      }
+      .ptgrid .imp {
+        color: var(--accent);
+      }
+      .list td.ptdiff {
+        background: var(--mal-bg);
+        color: var(--mal-fg);
+        font-weight: 700;
+      }
+      .list td.ptnone {
+        color: var(--muted);
+      }
+      .ptdays {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .ptdays span {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        padding: 2px 4px 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        font-size: 13px;
+      }
+      .filebar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .warnbar {
+        color: var(--fg);
+      }
+      #banner:has(.warnbar) {
+        background: var(--day-bg);
+      }
+      .connect {
+        max-width: 720px;
+      }
+      .connect p {
+        margin: 0;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 14px;
+        color: var(--muted);
+        max-width: 360px;
+      }
+      .poly {
+        border-collapse: separate;
+        border-spacing: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      .poly th.pname {
+        text-align: left;
+        padding: 2px 10px 2px 0;
+        font-weight: 500;
+        white-space: nowrap;
+        max-width: 260px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .poly thead th.pname {
+        font-family: var(--f-display);
+        font-size: 18px;
+        font-weight: 700;
+        vertical-align: bottom;
+      }
+      .poly th.pf {
+        vertical-align: bottom;
+        height: 120px;
+        min-width: 40px;
+        padding: 0 0 6px;
+      }
+      .poly th.pf span {
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .poly .pnum {
+        text-align: center;
+        font-family: var(--f-mono);
+        font-size: 12px;
+        color: var(--muted);
+        padding: 0 6px;
+      }
+      .poly th.pnum {
+        vertical-align: bottom;
+        font-family: var(--f-body);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-size: 11px;
+      }
+      .poly .pfoot th,
+      .poly .pfoot td {
+        border-top: 1px solid var(--line-strong);
+        padding-top: 4px;
+      }
+      .poly .pfoot small {
+        color: var(--warn);
+      }
+      .pv {
+        display: inline-grid;
+        place-items: center;
+        width: 40px;
+        height: 28px;
+        border-radius: 4px;
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        color: var(--muted);
+        font-family: var(--f-mono);
+        font-size: 11px;
+        font-weight: 700;
+        padding: 0;
+      }
+      i.pv,
+      .legend i {
+        font-style: normal;
+      }
+      .legend .pv {
+        width: 34px;
+        height: 20px;
+      }
+      button.pv:not([disabled]):hover {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .pv-M {
+        background: var(--pv-m);
+        border-color: var(--pv-m);
+        color: #fff;
+      }
+      .pv-F {
+        background: var(--pv-f);
+        border-color: var(--pv-f);
+        color: #1b1300;
+      }
+      .pv-N {
+        background: var(--pv-n);
+        border-color: var(--pv-n);
+        color: #fff;
+      }
+      .pv-X {
+        background: var(--pv-x);
+        border-color: var(--line-strong);
+        color: #d6d6d6;
+      }
+      .fnchip {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        border: 1px solid var(--line-strong);
+        border-radius: 999px;
+        padding: 2px 4px 2px 12px;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .compat {
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .ordcell {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .grip {
+        cursor: grab;
+        color: var(--muted);
+        font-size: 18px;
+        padding: 0 4px;
+        user-select: none;
+        touch-action: none;
+      }
+      .mv {
+        padding: 2px 6px;
+      }
+      tr.dragging {
+        opacity: 0.4;
+      }
+      tr.dropbefore td {
+        box-shadow: inset 0 2px 0 var(--accent);
+      }
+      tr.dropafter td {
+        box-shadow: inset 0 -2px 0 var(--accent);
+      }
+      .over {
+        color: var(--bad);
+        font-weight: 700;
+      }
+      .addrow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: end;
+      }
+      .addrow label {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .pattern {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+      }
+      .pattern .c {
+        width: 36px;
+        height: 30px;
+        border: 1px solid var(--line-strong);
+        font-size: 13px;
+      }
+      .pattern .c.c-R::after {
+        content: "R";
+      }
+      .preview {
+        border-collapse: separate;
+        border-spacing: 2px;
+      }
+      .preview th {
+        white-space: nowrap;
+        font-weight: 600;
+        font-size: 12px;
+        color: var(--muted);
+        padding: 0 4px;
+        text-align: left;
+      }
+      .preview td .c {
+        width: 28px;
+        height: 22px;
+      }
+      .preview td.cutover {
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+      .nextcy {
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+      }
+      .preview td .c.c-R::after {
+        content: "·";
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+        transform: translateX(-50%);
+        background: var(--fg);
+        color: var(--bg);
+        padding: 8px 14px;
+        border-radius: 6px;
+        z-index: 40;
+        font-weight: 600;
+        box-shadow: var(--shadow);
+        max-width: calc(100% - 32px);
+      }
+      .confirm {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      @media (max-width: 640px) {
+        h1 {
+          font-size: 24px;
+        }
+        .monthnav .m {
+          min-width: 130px;
+          font-size: 19px;
+        }
+        .plan .name {
+          min-width: 140px;
+          max-width: 140px;
+        }
+        .drawer {
+          top: auto;
+          height: 88%;
+          width: 100%;
+          border-radius: 12px 12px 0 0;
+        }
+        .gridwrap {
+          max-height: none;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .drawer {
+          animation: slide 0.18s ease-out;
+        }
+        @keyframes slide {
+          from {
+            transform: translateX(24px);
+            opacity: 0.6;
+          }
+        }
+      }
+    </style>
+  </head>
+  <body style="margin: 0">
+    <div class="app" id="app">
+      <div class="top">
+        <div class="brand">
+          <h1>Suivi des heures</h1>
+          <span class="rot" id="rot"></span>
+        </div>
+        <div class="monthnav">
+          <button
+            class="btn iconbtn ghost"
+            id="prev"
+            aria-label="Mois précédent"
+          >
+            ‹
+          </button>
+          <div class="m" id="mlabel"></div>
+          <button class="btn iconbtn ghost" id="next" aria-label="Mois suivant">
+            ›
+          </button>
+          <button class="btn sm" id="today">Aujourd'hui</button>
+        </div>
+      </div>
+      <div class="tabs" role="tablist">
+        <button
+          class="tab"
+          role="tab"
+          data-act="tab"
+          data-tab="pointage"
+          aria-selected="true"
+        >
+          Pointage
+        </button>
+        <button
+          class="tab"
+          role="tab"
+          data-act="tab"
+          data-tab="agents"
+          aria-selected="false"
+        >
+          Agents
+        </button>
+      </div>
+      <div id="banner" hidden class="banner"></div>
+      <main id="view">
+        <div class="panel"><p class="muted">Chargement…</p></div>
+      </main>
+    </div>
+    <div id="toast" class="toast" hidden></div>
+    <script>
+      (() => {
+        "use strict";
+        const DOW = ["D", "L", "M", "M", "J", "V", "S"];
+        const MONTHS = [
+          "janvier",
+          "février",
+          "mars",
+          "avril",
+          "mai",
+          "juin",
+          "juillet",
+          "août",
+          "septembre",
+          "octobre",
+          "novembre",
+          "décembre",
+        ];
+        const DAYS_LONG = [
+          "dimanche",
+          "lundi",
+          "mardi",
+          "mercredi",
+          "jeudi",
+          "vendredi",
+          "samedi",
+        ];
+
+        /* ---------- Dates (en jours UTC, sans fuseau) ---------- */
+        const DAY = 864e5;
+        const dnum = (ds) => {
+          const [y, m, d] = ds.split("-").map(Number);
+          return Math.round(Date.UTC(y, m - 1, d) / DAY);
+        };
+        const dstr = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+        const addDays = (ds, k) => dstr(dnum(ds) + k);
+        const dow = (ds) => new Date(dnum(ds) * DAY).getUTCDay();
+        const ymOf = (ds) => ds.slice(0, 7);
+        const ymAdd = (ym, k) => {
+          let [y, m] = ym.split("-").map(Number);
+          m += k;
+          while (m > 12) {
+            m -= 12;
+            y++;
+          }
+          while (m < 1) {
+            m += 12;
+            y--;
+          }
+          return `${y}-${String(m).padStart(2, "0")}`;
+        };
+        const daysIn = (ym) => {
+          const [y, m] = ym.split("-").map(Number);
+          return new Date(Date.UTC(y, m, 0)).getUTCDate();
+        };
+        const monthDays = (ym) =>
+          Array.from(
+            { length: daysIn(ym) },
+            (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`,
+          );
+        const mondayOf = (ds) => addDays(ds, -((dow(ds) + 6) % 7));
+        const isoWeek = (ds) => {
+          const thu = addDays(mondayOf(ds), 3);
+          return (
+            1 + Math.floor((dnum(thu) - dnum(`${thu.slice(0, 4)}-01-01`)) / 7)
+          );
+        };
+        const todayStr = () => {
+          const t = new Date();
+          return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+        };
+        const fmtShort = (ds) => `${ds.slice(8)}/${ds.slice(5, 7)}`;
+        const fmtLong = (ds) =>
+          `${DAYS_LONG[dow(ds)]} ${Number(ds.slice(8))} ${MONTHS[Number(ds.slice(5, 7)) - 1]} ${ds.slice(0, 4)}`;
+        const mod = (a, n) => ((a % n) + n) % n;
+
+        /* ---------- Utilitaires ---------- */
+        const esc = (s) =>
+          String(s ?? "").replace(
+            /[&<>"']/g,
+            (c) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              })[c],
+          );
+        // Texte sans accents ni majuscules, pour la recherche.
+        const norm = (t) =>
+          String(t ?? "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase();
+        const clone = (o) => JSON.parse(JSON.stringify(o ?? {}));
+        const $ = (s, el = document) => el.querySelector(s);
+        const fullName = (a) =>
+          a
+            ? `${(a.nom || "").toUpperCase()} ${a.prenom || ""}`.trim() ||
+              "Agent sans nom"
+            : "Agent supprimé";
+        const LS_UI = "suivi-heures-ui";
+        const uiGet = () => {
+          try {
+            return JSON.parse(localStorage.getItem(LS_UI)) || {};
+          } catch {
+            return {};
+          }
+        };
+        const uiSet = (patch) => {
+          try {
+            localStorage.setItem(
+              LS_UI,
+              JSON.stringify({ ...uiGet(), ...patch }),
+            );
+          } catch {}
+        };
+        let toastT;
+        function toast(msg) {
+          const t = $("#toast");
+          t.textContent = msg;
+          t.hidden = false;
+          clearTimeout(toastT);
+          toastT = setTimeout(() => (t.hidden = true), 2600);
+        }
+
+        /* ---------- Stockage : base partagée de l'artefact, sinon navigateur ---------- */
+        function localStore() {
+          const KEY = "suivi-heures-data-v1";
+          let data;
+          try {
+            data = JSON.parse(localStorage.getItem(KEY)) || {};
+          } catch {
+            data = {};
+          }
+          const subs = new Set();
+          const persist = () => {
+            try {
+              localStorage.setItem(KEY, JSON.stringify(data));
+            } catch {}
+            setTimeout(() => subs.forEach((f) => f()), 0);
+          };
+          return {
+            kind: "local",
+            newId: () => Math.random().toString(36).slice(2, 12),
+            watchCol(col, cb) {
+              const f = () =>
+                cb(
+                  Object.keys(data)
+                    .filter(
+                      (p) =>
+                        p.startsWith(col + "/") && p.split("/").length === 2,
+                    )
+                    .map((p) => ({ id: p.split("/")[1], ...data[p] })),
+                );
+              subs.add(f);
+              f();
+              return () => subs.delete(f);
+            },
+            watchDoc(path, cb) {
+              const f = () => cb(data[path] || null);
+              subs.add(f);
+              f();
+              return () => subs.delete(f);
+            },
+            async get(path) {
+              return data[path] || null;
+            },
+            async set(path, v) {
+              data[path] = clone(v);
+              persist();
+            },
+            async del(path) {
+              delete data[path];
+              persist();
+            },
+          };
+        }
+        function dbStore(db) {
+          const queues = {};
+          const queue = (path, fn) =>
+            (queues[path] = (queues[path] || Promise.resolve())
+              .then(fn)
+              .catch((e) => {
+                if (e && e.code === "invalid_argument") {
+                  S.canWrite = false;
+                  render();
+                  toast("Modification refusée : accès en lecture seule.");
+                } else if (e && e.code === "quota_exceeded")
+                  toast(
+                    "La base est pleine : supprimez des données anciennes.",
+                  );
+                else toast("Enregistrement impossible, réessayez.");
+              }));
+          const onErr = () =>
+            toast("Synchronisation interrompue. Rechargez la page.");
+          return {
+            kind: "db",
+            newId: () => db.collection("agents").doc().id,
+            watchCol: (col, cb) =>
+              db
+                .collection(col)
+                .onSnapshot(
+                  (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
+                  onErr,
+                ),
+            watchDoc: (path, cb) =>
+              db
+                .doc(path)
+                .onSnapshot((s) => cb(s.exists ? s.data() : null), onErr),
+            async get(path) {
+              const s = await db.doc(path).get();
+              return s.exists ? s.data() : null;
+            },
+            set: (path, v) => queue(path, () => db.doc(path).set(v)),
+            del: (path) => queue(path, () => db.doc(path).delete()),
+          };
+        }
+
+        /* ---------- Fichier JSON partagé (version autonome, Chrome ou Edge) ---------- */
+        // Structure du fichier : { application, format, revision, modifie_le, modifie_par,
+        // verrou: {par, session, depuis, actif} | null, cycle, agents: {id: agent}, mois: {"AAAA-MM": mois} }
+        const FILE_FORMAT = 1;
+        const APP_VERSION = "31/12/2026 (a)";
+        const LOCK_STALE_MS = 15 * 60 * 1000; // verrou abandonné après 15 min sans signe de vie
+        const HEARTBEAT_MS = 4 * 60 * 1000;
+        const POLL_MS = 30 * 1000;
+        const BACKUP_NAME = "suivi-heures-sauvegarde.json";
+        const backupKey = (h) => "sauvegarde:" + (h && h.name ? h.name : "");
+        const SESSION = Math.random().toString(36).slice(2, 10);
+        const FS_OK = typeof window.showOpenFilePicker === "function";
+        const emptyFile = () => ({
+          application: "suivi-heures",
+          format: FILE_FORMAT,
+          revision: 0,
+          modifie_le: null,
+          modifie_par: null,
+          verrou: null,
+          parametres: null,
+          agents: {},
+          mois: {},
+        });
+        function normalizeFile(o) {
+          if (!o || typeof o !== "object" || o.application !== "suivi-heures")
+            throw new Error(
+              "Ce fichier n'est pas une base de suivi des heures.",
+            );
+          return {
+            ...emptyFile(),
+            ...o,
+            agents: o.agents || {},
+            mois: o.mois || {},
+          };
+        }
+        // Chemins de l'application <-> emplacements dans le fichier.
+        function fileSlot(data, path) {
+          const [col, id] = path.split("/");
+          if (col === "config" && id === "params") return [data, "parametres"];
+          if (col === "agents") return [data.agents, id];
+          if (col === "mois") return [data.mois, id];
+          return [null, null];
+        }
+        const lockAlive = (v) =>
+          v && v.actif && Date.now() - Date.parse(v.actif) < LOCK_STALE_MS;
+        const fmtTime = (iso) => {
+          const d = new Date(iso);
+          return `${d.toLocaleDateString("fr-FR")} à ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+        };
+
+        // Mémorise le dernier fichier ouvert (IndexedDB) pour le rouvrir en un clic.
+        function idb(mode, value, key = "fichier") {
+          return new Promise((resolve) => {
+            setTimeout(() => resolve(null), 3000); // ne jamais bloquer l'ouverture
+            try {
+              const rq = indexedDB.open("suivi-heures", 1);
+              rq.onupgradeneeded = () => rq.result.createObjectStore("kv");
+              rq.onerror = () => resolve(null);
+              rq.onsuccess = () => {
+                try {
+                  const tr = rq.result.transaction(
+                    "kv",
+                    mode === "get" ? "readonly" : "readwrite",
+                  );
+                  const st = tr.objectStore("kv");
+                  tr.oncomplete = tr.onabort = () => rq.result.close();
+                  const r = mode === "get" ? st.get(key) : st.put(value, key);
+                  r.onsuccess = () =>
+                    resolve(mode === "get" ? r.result || null : true);
+                  r.onerror = () => resolve(null);
+                } catch {
+                  resolve(null);
+                }
+              };
+            } catch {
+              resolve(null);
+            }
+          });
+        }
+
+        function fileStore(handle, initial, me, writable) {
+          let data = initial;
+          let known = data.revision || 0;
+          let lastMod = 0;
+          let saving = Promise.resolve();
+          let timer = null;
+          let skipCheck = false;
+          let lastWrite = 0;
+          const subs = new Set();
+          const notify = () => setTimeout(() => subs.forEach((f) => f()), 0);
+          const st = {
+            kind: "file",
+            handle,
+            me,
+            writable,
+            status: "",
+            get data() {
+              return data;
+            },
+            newId: () => Math.random().toString(36).slice(2, 12),
+            watchCol(col, cb) {
+              const f = () =>
+                cb(
+                  Object.entries(col === "agents" ? data.agents : {}).map(
+                    ([id, v]) => ({ id, ...v }),
+                  ),
+                );
+              subs.add(f);
+              f();
+              return () => subs.delete(f);
+            },
+            watchDoc(path, cb) {
+              const f = () => {
+                const [o, k] = fileSlot(data, path);
+                cb((o && o[k]) || null);
+              };
+              subs.add(f);
+              f();
+              return () => subs.delete(f);
+            },
+            async get(path) {
+              const [o, k] = fileSlot(data, path);
+              return (o && o[k]) || null;
+            },
+            async set(path, v) {
+              if (!st.writable) throw { code: "invalid_argument" };
+              const [o, k] = fileSlot(data, path);
+              if (!o) return;
+              o[k] = clone(v);
+              notify();
+              schedule();
+            },
+            async del(path) {
+              if (!st.writable) throw { code: "invalid_argument" };
+              const [o, k] = fileSlot(data, path);
+              if (o) delete o[k];
+              notify();
+              schedule();
+            },
+            save: () => (saving = saving.then(writeNow)),
+            async release() {
+              if (!st.writable) return;
+              clearTimeout(timer);
+              if (data.verrou && data.verrou.session === SESSION)
+                data.verrou = null;
+              await (saving = saving.then(() => writeNow(true)));
+              st.writable = false;
+            },
+            async takeOver(fresh) {
+              if (!fresh) {
+                const cur = await readFile();
+                data = cur;
+                known = cur.revision || 0;
+              }
+              skipCheck = true;
+              data.verrou = {
+                par: me,
+                session: SESSION,
+                depuis: new Date().toISOString(),
+                actif: new Date().toISOString(),
+              };
+              st.writable = true;
+              notify();
+              await st.save();
+            },
+            async refresh() {
+              if (st.compat) return false;
+              const f = await handle.getFile();
+              if (f.lastModified === lastMod) return false;
+              lastMod = f.lastModified;
+              data = normalizeFile(JSON.parse(await f.text()));
+              known = data.revision || 0;
+              notify();
+              return true;
+            },
+          };
+          async function readFile() {
+            // Mode compatibilité : le poste ne sait pas relire le fichier par l'accès direct ;
+            // on se fie au contenu chargé (le verrou protège des autres utilisateurs).
+            if (st.compat) return clone({ ...data, revision: known });
+            const f = await handle.getFile();
+            lastMod = f.lastModified;
+            const txt = await f.text();
+            return txt.trim() ? normalizeFile(JSON.parse(txt)) : emptyFile();
+          }
+          let dirty = false;
+          function schedule() {
+            dirty = true;
+            clearTimeout(timer);
+            st.status = "Enregistrement…";
+            fileBanner();
+            timer = setTimeout(() => st.save(), 400);
+          }
+          async function writeNow(releasing) {
+            if (!st.writable) return;
+            try {
+              // Quelqu'un d'autre a-t-il écrit depuis notre dernière lecture ?
+              const cur = await readFile();
+              const mine = cur.verrou && cur.verrou.session === SESSION;
+              const check = !skipCheck;
+              skipCheck = false;
+              if (
+                check &&
+                ((cur.revision || 0) !== known ||
+                  (cur.verrou && !mine && lockAlive(cur.verrou)))
+              ) {
+                st.writable = false;
+                S.canWrite = false;
+                st.status = `Modifications non enregistrées : le fichier a été modifié par ${cur.modifie_par || cur.verrou?.par || "un autre utilisateur"}${cur.modifie_le ? " le " + fmtTime(cur.modifie_le) : ""}. Rechargez le fichier.`;
+                st.conflict = true;
+                fileBanner();
+                render();
+                return;
+              }
+              // Sauvegarde : la version actuelle du fichier (avant-dernière après cet enregistrement).
+              // (uniquement quand les données changent, pas lors du simple maintien du verrou)
+              if (dirty && st.backup && (cur.revision || 0) > 0) {
+                try {
+                  const bw = await st.backup.createWritable();
+                  await bw.write(
+                    JSON.stringify({ ...cur, verrou: null }, null, 1),
+                  );
+                  await bw.close();
+                  st.backupAt = new Date();
+                  st.backupErr = "";
+                } catch (e) {
+                  st.backupErr =
+                    "Sauvegarde impossible : " +
+                    (e && e.message ? e.message : "accès refusé");
+                }
+              }
+              dirty = false;
+              const now = new Date().toISOString();
+              data.revision = known + 1;
+              data.modifie_le = now;
+              data.modifie_par = me;
+              if (!releasing)
+                data.verrou = {
+                  ...(data.verrou || {
+                    par: me,
+                    session: SESSION,
+                    depuis: now,
+                  }),
+                  actif: now,
+                };
+              const w = await handle.createWritable();
+              await w.write(JSON.stringify(data, null, 1));
+              await w.close();
+              known = data.revision;
+              lastWrite = Date.now();
+              st.okAt = lastWrite;
+              if (!st.compat) lastMod = (await handle.getFile()).lastModified;
+              st.status = `Enregistré à ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+            } catch (e) {
+              st.status =
+                "Échec de l'enregistrement dans le fichier : " +
+                (e && e.message ? e.message : "accès refusé") +
+                ". Vos dernières modifications ne sont pas sauvegardées.";
+            }
+            fileBanner();
+          }
+          // Écriture : signe de vie régulier pour garder le verrou. Lecture seule : relit le fichier.
+          setInterval(() => {
+            if (st.conflict) return;
+            if (st.writable) {
+              if (Date.now() - lastWrite > HEARTBEAT_MS) st.save();
+            } else
+              st.refresh()
+                .then((ch) => ch && fileBanner())
+                .catch(() => {});
+          }, POLL_MS);
+          addEventListener("pagehide", () => {
+            if (st.writable && data.verrou && data.verrou.session === SESSION)
+              st.release();
+          });
+          return st;
+        }
+
+        // Ouvre un fichier : vérifie le verrou, puis le prend si possible.
+        const withTimeout = (p, ms, why) =>
+          Promise.race([
+            p,
+            new Promise((_, rej) => setTimeout(() => rej(new Error(why)), ms)),
+          ]);
+        async function openFile(
+          handle,
+          { force = false, create = null, granted = null } = {},
+        ) {
+          const me = S.me;
+          const perm = async (mode) => {
+            if (!handle.queryPermission) return true;
+            if ((await handle.queryPermission({ mode })) === "granted")
+              return true;
+            return (await handle.requestPermission({ mode })) === "granted";
+          };
+          // Une seule demande d'autorisation (lecture + écriture) ; à défaut, lecture seule.
+          S.openStep = "1/3 — autorisation d'accès au fichier (Chrome)";
+          S.connectMsg = `Étape ${S.openStep}… Si Chrome affiche une demande, cliquez sur « Modifier le fichier » ou « Autoriser ».`;
+          render();
+          const rw = await withTimeout(
+            granted
+              ? Promise.resolve(granted === "granted")
+              : perm("readwrite"),
+            20000,
+            "Chrome n'a pas répondu à la demande d'autorisation (étape 1/3). Cliquez sur l'icône de fichier à droite de la barre d'adresse et choisissez « Autoriser », ou utilisez « Ouvrir un fichier des heures… ».",
+          );
+          if (!rw && !(await perm("read")))
+            throw new Error(
+              "Le navigateur n'a pas donné accès au fichier. Cliquez sur « Ouvrir un fichier des heures… » et choisissez-le.",
+            );
+          let data;
+          if (create) data = create;
+          else {
+            S.openStep = "2/3 — lecture du fichier";
+            S.connectMsg = `Étape ${S.openStep} « ${handle.name} »…`;
+            render();
+            let txt;
+            try {
+              txt = await withTimeout(
+                handle.getFile().then((f) => f.text()),
+                12000,
+                "READ_TIMEOUT",
+              );
+            } catch (e) {
+              // Accès mémorisé inutilisable (fichier remplacé, déplacé, lecteur réseau) :
+              // on l'oublie pour repasser par l'explorateur de fichiers.
+              S.lastHandle = null;
+              idb("put", null);
+              if (e && e.message === "READ_TIMEOUT") {
+                // Contournement : on garde cet accès pour écrire, et on lira le fichier de façon classique.
+                if (rw) S.compatHandle = handle;
+                throw new Error(
+                  rw
+                    ? `Sur ce poste, Chrome n'arrive pas à lire « ${handle.name} » directement (étape 2/3). Cliquez sur « Charger ${handle.name} (lecture classique)… » ci-dessus et choisissez le même fichier : les enregistrements se feront directement dedans.`
+                    : `Chrome n'arrive pas à lire « ${handle.name} » (étape 2/3). Cliquez sur « Ouvrir un fichier des heures… » et rechoisissez le fichier dans votre dossier partagé.`,
+                );
+              }
+              throw e;
+            }
+            data = txt.trim() ? normalizeFile(JSON.parse(txt)) : emptyFile();
+          }
+          const v = data.verrou;
+          const busy = v && v.par !== me && lockAlive(v) && !force;
+          let writable = !busy && rw;
+          const st = fileStore(handle, data, me, false);
+          idb("put", handle);
+          const bh = await idb("get", null, backupKey(handle));
+          if (bh) {
+            try {
+              if (
+                !bh.queryPermission ||
+                (await bh.queryPermission({ mode: "readwrite" })) === "granted"
+              )
+                st.backup = bh;
+              else st.backupPending = bh;
+            } catch {
+              st.backupPending = bh;
+            }
+          }
+          return { st, busy: busy ? v : null, writable };
+        }
+
+        function fileBanner() {
+          const b = $("#banner");
+          const st = S.store;
+          if (!st || st.kind !== "file") return;
+          b.hidden = false;
+          const name = esc(st.handle.name || "fichier");
+          const d = st.data;
+          if (st.writable) {
+            const hm = (d) =>
+              d.toLocaleTimeString("fr-FR", {
+                hour: "2-digit",
+                minute: "2-digit",
+              });
+            const bk = st.backupErr
+              ? `<span class="over">${esc(st.backupErr)}</span> <button class="btn sm" data-act="fbackup">Choisir le fichier de sauvegarde</button>`
+              : st.backup
+                ? `<span class="muted">Sauvegarde de la version précédente : ${esc(st.backup.name)}${st.backupAt ? ` (mise à jour à ${hm(st.backupAt)})` : ""}</span>`
+                : st.backupPending
+                  ? `<span class="over">Sauvegarde en pause.</span> <button class="btn sm primary" data-act="fbackup">Réactiver la sauvegarde</button>`
+                  : `<span class="over">Aucune sauvegarde.</span> <button class="btn sm primary" data-act="fbackup">Activer la sauvegarde (${BACKUP_NAME})</button>`;
+            b.innerHTML = `<div class="filebar"><span><b>${name}</b> · ouvert par vous (${esc(st.me)})${st.compat ? " en mode compatibilité" : ""} · les autres utilisateurs le voient en lecture seule · <span class="muted">${esc(st.status || "")}</span></span><button class="btn sm" data-act="fclose">Fermer et libérer le fichier</button></div><div class="filebar" style="margin-top:6px;justify-content:flex-start">${bk}</div>`;
+          } else if (st.conflict) {
+            b.innerHTML = `<div class="filebar warnbar"><span>${esc(st.status)}</span><button class="btn sm primary" data-act="freload">Recharger le fichier</button></div>`;
+          } else {
+            const v = d.verrou;
+            const who =
+              v && lockAlive(v)
+                ? `utilisé par <b>${esc(v.par)}</b> depuis le ${fmtTime(v.depuis)}`
+                : "libre";
+            b.innerHTML = `<div class="filebar warnbar"><span><b>${name}</b> · lecture seule · fichier ${who}${d.modifie_le ? ` · dernière modification par ${esc(d.modifie_par || "?")} le ${fmtTime(d.modifie_le)}` : ""}. L'affichage se met à jour tout seul.</span>${
+              S.forceAsk
+                ? `<span class="confirm">Prendre la main ? Les modifications en cours de ${esc(v?.par || "l'autre utilisateur")} non enregistrées seront perdues.<button class="btn sm danger" data-act="fforce">Oui, prendre la main</button><button class="btn sm" data-act="fforceno">Non</button></span>`
+                : st.handle.createWritable
+                  ? `<button class="btn sm primary" data-act="ftake">${v && lockAlive(v) ? "Prendre la main" : "Modifier les heures"}</button>`
+                  : ""
+            }</div>`;
+          }
+        }
+
+        function viewConnect() {
+          const me = esc(S.me || "");
+          const last = S.lastHandle;
+          return `<div class="panel connect">
+        <h2>Ouvrir la base du suivi des heures</h2>
+        <p>Les heures sont enregistrées dans un fichier <b>.json</b> placé dans un dossier partagé (lecteur réseau, OneDrive, SharePoint…). Une seule personne à la fois peut le modifier ; les autres le consultent en lecture seule et peuvent reprendre la main quand il est libéré.</p>
+        <label class="field">Votre nom (affiché aux autres utilisateurs)<input type="text" id="me-name" value="${me}" placeholder="ex. Thomas D." autocomplete="name"></label>
+        ${
+          FS_OK
+            ? `<div class="choices">
+          ${last ? `<button class="btn primary" data-act="freopen" ${S.opening ? "disabled" : ""}>Rouvrir « ${esc(last.name)} »</button>` : ""}
+          <button class="btn ${last ? "" : "primary"}" data-act="fopen" ${S.opening ? "disabled" : ""}>Ouvrir un fichier des heures…</button>
+          <button class="btn" data-act="fnew" ${S.opening ? "disabled" : ""}>Créer un nouveau fichier…</button>
+        </div>
+        <p class="note"><b>Astuce :</b> vous pouvez aussi <b>glisser le fichier suivi-heures-data.json</b> depuis l'explorateur Windows sur cette page pour l'ouvrir.</p>
+        <p class="note">« Créer un nouveau fichier » reprend les données déjà saisies dans ce navigateur, s'il y en a. À chaque enregistrement, la version précédente est copiée dans <b>${BACKUP_NAME}</b> (à activer une fois, dans le même dossier). Pour revenir en arrière, ouvrez ce fichier de sauvegarde.</p>`
+            : `<p class="banner">Ce navigateur ne sait pas enregistrer directement dans un fichier. Utilisez <b>Google Chrome</b> ou <b>Microsoft Edge</b> sur ordinateur pour modifier les heures. Ici, vous pouvez seulement le consulter.</p>
+        <div class="choices"><label class="btn">Consulter un fichier des heures…<input type="file" id="ro-file" accept=".json,application/json" hidden></label></div>`
+        }
+        <p class="note">Sans fichier, vous pouvez aussi <button class="linkbtn" data-act="flocal">travailler dans ce navigateur uniquement</button> (données non partagées).</p>
+        ${
+          FS_OK
+            ? `<div class="compat"><p class="note"><b>Si l'ouverture bloque sur ce poste (étape 2/3)</b> :</p>
+          ${
+            S.compatHandle && !S.compatData
+              ? `<div class="choices"><label class="btn primary">Charger ${esc(S.compatHandle.name)} (lecture classique)…<input type="file" id="compat-file" accept=".json,application/json" hidden></label><button class="btn" data-act="fcompatno">Annuler</button></div>
+          <p class="note">Choisissez le même fichier <b>${esc(S.compatHandle.name)}</b> dans le dossier partagé. Il est lu de façon classique (ce qui fonctionne sur ce poste), puis les enregistrements se font directement dans le fichier.</p>`
+              : S.compatData
+                ? `<p>Fichier lu : <b>${esc(S.compatName)}</b>. Étape 2 : cliquez ci-dessous, retournez dans le même dossier, sélectionnez <b>${esc(S.compatName)}</b> et confirmez « Remplacer ». Ce choix sert uniquement à enregistrer.</p>
+          <div class="choices"><button class="btn primary" data-act="fcompat2">Choisir le fichier où enregistrer…</button><button class="btn" data-act="fcompatno">Annuler</button></div>`
+                : `<div class="choices"><label class="btn">Modifier en mode compatibilité…<input type="file" id="compat-file" accept=".json,application/json" hidden></label><label class="btn">Consulter en lecture seule…<input type="file" id="ro-file" accept=".json,application/json" hidden></label></div>
+          <p class="note">Le mode compatibilité lit le fichier de façon classique puis vous demande où enregistrer (choisissez le même fichier). L'affichage ne se met pas à jour tout seul : fermez et libérez le fichier en fin de travail.</p>`
+          }</div>`
+            : ""
+        }
+        <div class="compat"><p class="note"><b>Réinitialiser ce poste</b> : oublie le fichier mémorisé (« Rouvrir »), la sauvegarde associée et les préférences de ce PC. Le fichier des heures partagé n'est pas touché.</p>
+          <div class="choices">${
+            S.resetAsk
+              ? `<span class="confirm">Réinitialiser ce poste ?<button class="btn sm danger" data-act="freset">Oui, réinitialiser</button><button class="btn sm" data-act="fresetno">Non</button></span>`
+              : `<button class="btn sm" data-act="fresetask">Réinitialiser ce poste…</button>`
+          }</div></div>
+        <p class="note">Version de l'application : ${APP_VERSION} · ${esc((navigator.userAgent.match(/(Edg|Chrome)\/[\d.]+/) || ["navigateur inconnu"])[0])}</p>
+        ${S.connectMsg ? `<p class="banner">${esc(S.connectMsg)}</p>` : ""}
+        ${S.connectErr ? `<p class="over">${esc(S.connectErr)}</p>` : ""}
+      </div>`;
+        }
+
+        async function fileAction(act, dropped = null) {
+          // Une seule ouverture à la fois : un second clic pendant la demande de Chrome
+          // peut laisser la première demande sans réponse.
+          if (S.opening && /^f(open|new|reopen|drop)$/.test(act)) {
+            toast(
+              "Ouverture déjà en cours : répondez à la demande de Chrome et patientez.",
+            );
+            return;
+          }
+          const nameEl = $("#me-name");
+          if (nameEl) {
+            S.me = nameEl.value.trim();
+            uiSet({ me: S.me });
+          }
+          S.connectErr = "";
+          try {
+            if (act === "fclose") {
+              await S.store.release();
+              location.reload();
+              return;
+            }
+            if (act === "freload") {
+              location.reload();
+              return;
+            }
+            if (act === "fbackup") {
+              const st = S.store;
+              let bh = null;
+              if (st.backupPending && !st.backupErr) {
+                const p = st.backupPending.requestPermission
+                  ? await st.backupPending.requestPermission({
+                      mode: "readwrite",
+                    })
+                  : "granted";
+                if (p === "granted") bh = st.backupPending;
+              }
+              if (!bh) {
+                const opts = {
+                  suggestedName: BACKUP_NAME,
+                  types: [
+                    {
+                      description: "Sauvegarde du suivi des heures (JSON)",
+                      accept: { "application/json": [".json"] },
+                    },
+                  ],
+                };
+                try {
+                  bh = await showSaveFilePicker({
+                    ...opts,
+                    startIn: st.handle,
+                  });
+                } catch (e) {
+                  if (e && e.name === "AbortError") throw e;
+                  bh = await showSaveFilePicker(opts);
+                }
+              }
+              if (await bh.isSameEntry?.(st.handle))
+                throw new Error(
+                  "La sauvegarde doit être un autre fichier que la base des heures.",
+                );
+              st.backup = bh;
+              st.backupPending = null;
+              st.backupErr = "";
+              await idb("put", bh, backupKey(st.handle));
+              // Première copie : l'état actuel du fichier sur le disque.
+              const f = await st.handle.getFile();
+              const txt = await f.text();
+              if (txt.trim()) {
+                const cur = normalizeFile(JSON.parse(txt));
+                const bw = await bh.createWritable();
+                await bw.write(
+                  JSON.stringify({ ...cur, verrou: null }, null, 1),
+                );
+                await bw.close();
+                st.backupAt = new Date();
+              }
+              toast("Sauvegarde activée : " + bh.name);
+              fileBanner();
+              return;
+            }
+            if (act === "fresetask" || act === "fresetno") {
+              S.resetAsk = act === "fresetask";
+              render();
+              return;
+            }
+            if (act === "freset") {
+              // Efface la mémoire de l'application sur ce poste (accès au fichier, sauvegarde, préférences).
+              // Les données locales « dans ce navigateur uniquement » sont conservées.
+              try {
+                localStorage.removeItem(LS_UI);
+              } catch {}
+              S.lastHandle = null;
+              await new Promise((done) => {
+                try {
+                  const rq = indexedDB.deleteDatabase("suivi-heures");
+                  rq.onsuccess = rq.onerror = rq.onblocked = () => done();
+                } catch {
+                  done();
+                }
+                setTimeout(done, 2000);
+              });
+              toast("Poste réinitialisé : la page va se recharger.");
+              setTimeout(() => location.reload(), 900);
+              return;
+            }
+            if (act === "fcompatno") {
+              S.compatData = null;
+              S.compatHandle = null;
+              render();
+              return;
+            }
+            if (act === "fcompat2") {
+              if (!S.me) {
+                S.connectErr =
+                  "Indiquez votre nom : il permet aux autres utilisateurs de savoir qui modifie les heures.";
+                render();
+                return;
+              }
+              const data = S.compatData;
+              const v = data.verrou;
+              if (v && v.par !== S.me && lockAlive(v)) {
+                S.connectErr = `Le fichier est en cours de modification par ${v.par} depuis le ${fmtTime(v.depuis)} : attendez qu'il soit libéré, ou consultez-le en lecture seule.`;
+                render();
+                return;
+              }
+              const handle =
+                S.compatHandle ||
+                (await showSaveFilePicker({
+                  suggestedName: S.compatName,
+                  types: [
+                    {
+                      description: "Suivi des heures (JSON)",
+                      accept: { "application/json": [".json"] },
+                    },
+                  ],
+                }));
+              const st = fileStore(handle, data, S.me, false);
+              st.compat = true;
+              S.compatData = null;
+              S.compatHandle = null;
+              S.canWrite = false;
+              startStore(st);
+              st.status = "Mode compatibilité : prise de la main…";
+              fileBanner();
+              try {
+                await withTimeout(
+                  st.takeOver(true),
+                  20000,
+                  "l'écriture dans le fichier ne répond pas",
+                );
+              } catch (e) {
+                st.status = e.message;
+              }
+              if (st.okAt) {
+                S.canWrite = true;
+                toast("Mode compatibilité : vous pouvez modifier les heures.");
+              } else {
+                st.writable = false;
+                $("#banner").innerHTML =
+                  `<div class="filebar warnbar"><span><b>${esc(handle.name)}</b> · lecture seule : ce poste ne parvient pas non plus à écrire dans le fichier (${esc(st.status || "erreur")}). Le problème vient de l'accès de ce poste au lecteur réseau : à faire vérifier par le service informatique.</span></div>`;
+              }
+              fileBanner();
+              render();
+              return;
+            }
+            if (act === "fforceno") {
+              S.forceAsk = false;
+              fileBanner();
+              return;
+            }
+            if (act === "ftake" || act === "fforce") {
+              const st = S.store;
+              await st.refresh().catch(() => {});
+              const v = st.data.verrou;
+              if (act === "ftake" && v && v.par !== S.me && lockAlive(v)) {
+                S.forceAsk = true;
+                fileBanner();
+                return;
+              }
+              S.forceAsk = false;
+              if (
+                st.handle.requestPermission &&
+                (await st.handle.requestPermission({ mode: "readwrite" })) !==
+                  "granted"
+              )
+                throw new Error("Écriture dans le fichier refusée.");
+              await st.takeOver();
+              S.canWrite = true;
+              fileBanner();
+              render();
+              return;
+            }
+            if (act === "flocal") {
+              startStore(localStore());
+              const b = $("#banner");
+              b.hidden = false;
+              b.textContent =
+                "Données enregistrées dans ce navigateur uniquement (non partagées). Rechargez la page pour ouvrir un fichier des heures.";
+              return;
+            }
+            if (!S.me) {
+              S.connectErr =
+                "Indiquez votre nom : il permet aux autres utilisateurs de savoir qui modifie les heures.";
+              render();
+              return;
+            }
+            let handle,
+              create = null;
+            if (act === "freopen") handle = S.lastHandle;
+            if (act === "fdrop") handle = dropped;
+            if (act === "fopen")
+              [handle] = await showOpenFilePicker({
+                types: [
+                  {
+                    description: "Suivi des heures (JSON)",
+                    accept: { "application/json": [".json"] },
+                  },
+                ],
+              });
+            if (act === "fnew") {
+              handle = await showSaveFilePicker({
+                suggestedName: "suivi-heures-data.json",
+                types: [
+                  {
+                    description: "Suivi des heures (JSON)",
+                    accept: { "application/json": [".json"] },
+                  },
+                ],
+              });
+              create = emptyFile();
+              const loc = localStore();
+              const agents = await new Promise((r) =>
+                loc.watchCol("agents", r),
+              );
+              agents.forEach(({ id, ...a }) => (create.agents[id] = a));
+              create.parametres = await loc.get("config/params");
+              for (const k of Object.keys(
+                localStorage.getItem("suivi-heures-data-v1")
+                  ? JSON.parse(localStorage.getItem("suivi-heures-data-v1"))
+                  : {},
+              ))
+                if (k.startsWith("mois/"))
+                  create.mois[k.slice(5)] = await loc.get(k);
+            }
+            if (!handle) return;
+            // Comme l'application Arrêt technique : demande d'écriture directe, tant que le clic
+            // (ou le glisser-déposer) de l'utilisateur est encore valable.
+            let granted = null;
+            if (!create && handle.requestPermission) {
+              try {
+                granted = await handle.requestPermission({ mode: "readwrite" });
+              } catch (e) {
+                if (
+                  e &&
+                  (e.name === "NotFoundError" || e.name === "NotReadableError")
+                )
+                  throw e;
+                granted = null;
+              }
+              if (granted === "denied") {
+                S.connectErr =
+                  "Chrome refuse la modification du fichier sans la demander : soit « Ne pas autoriser » a été choisi une fois sur ce PC, soit le service informatique bloque l'écriture de fichiers. Ouvrez chrome://settings/content/fileEditing dans la barre d'adresse, retirez cette page de « Non autorisé » (ou choisissez « Les sites peuvent demander à modifier des fichiers »), rechargez puis réessayez.";
+                render();
+                return;
+              }
+            }
+            S.opening = true;
+            // Message d'attente : la demande d'autorisation de Chrome peut être discrète
+            // (petite icône dans la barre d'adresse) ; au bout de 15 s, on propose l'autre bouton.
+            S.connectMsg = `Ouverture de « ${handle.name} »… Si le navigateur demande l'autorisation d'accéder au fichier (fenêtre ou icône en haut à droite de la barre d'adresse), cliquez sur « Autoriser » ou « Modifier le fichier ».`;
+            render();
+            const slow = setTimeout(() => {
+              if (S.store) return;
+              S.opening = false;
+              S.connectMsg = "";
+              S.connectErr = `Le fichier ne s'ouvre pas : blocage à l'étape ${S.openStep || "?"}. Cliquez sur « Ouvrir un fichier des heures… » et choisissez « ${handle.name} » dans votre dossier partagé.`;
+              render();
+            }, 60000);
+            let res;
+            try {
+              res = await openFile(handle, { create, granted });
+            } finally {
+              clearTimeout(slow);
+              S.connectMsg = "";
+              S.opening = false;
+            }
+            const { st, busy, writable } = res;
+            // Les heures s'affichent tout de suite (lecture), puis on prend la main pour écrire.
+            S.canWrite = false;
+            startStore(st);
+            fileBanner();
+            if (busy)
+              toast(
+                `Fichier utilisé par ${busy.par} : ouverture en lecture seule.`,
+              );
+            if (writable) {
+              S.openStep = "3/3 — prise de la main (écriture)";
+              st.status = "Étape 3/3 : prise de la main sur le fichier…";
+              fileBanner();
+              try {
+                await withTimeout(
+                  st.takeOver(!!create),
+                  20000,
+                  "l'écriture dans le fichier ne répond pas",
+                );
+              } catch (e) {
+                st.status = e.message;
+              }
+              if (st.okAt) {
+                S.canWrite = true;
+              } else {
+                st.writable = false;
+                S.canWrite = false;
+                toast(
+                  "Ouvert en lecture seule : impossible d'écrire dans le fichier.",
+                );
+                const b = $("#banner");
+                b.innerHTML = `<div class="filebar warnbar"><span><b>${esc(st.handle.name)}</b> · lecture seule : impossible d'enregistrer dans ce fichier (${esc(st.status || "erreur inconnue")}). Vérifiez que le fichier n'est pas en lecture seule et que le dossier partagé autorise l'écriture, puis rechargez la page.</span></div>`;
+                render();
+                return;
+              }
+              fileBanner();
+              render();
+            }
+          } catch (e) {
+            if (e && e.name === "AbortError") return;
+            if (S.store) {
+              toast(e && e.message ? e.message : "Opération impossible.");
+              return;
+            }
+            S.connectErr =
+              e && e.name === "NotReadableError"
+                ? "Le fichier ne peut pas être lu (NotReadableError). S'il est dans OneDrive ou Teams, clic droit sur le fichier, « Toujours conserver sur cet appareil ». Sinon fermez complètement Chrome (toutes les fenêtres) et réessayez, ou glissez le fichier sur la page."
+                : e && e.name === "NotFoundError"
+                  ? "Le fichier n'est plus à l'emplacement mémorisé (déplacé, renommé ou remplacé). Cliquez sur « Ouvrir un fichier des heures… » et choisissez-le à nouveau."
+                  : e && e.name === "NotAllowedError"
+                    ? "Accès au fichier refusé par le navigateur. Cliquez sur « Ouvrir un fichier des heures… » et choisissez-le à nouveau."
+                    : e && e.message
+                      ? e.message
+                      : "Impossible d'ouvrir le fichier.";
+            render();
+          }
+        }
+
+        // Glisser-déposer du fichier JSON sur l'écran d'ouverture : accès neuf au fichier, lecture et écriture.
+        document.addEventListener("dragover", (ev) => {
+          if (
+            S.connect &&
+            !S.store &&
+            [...(ev.dataTransfer?.items || [])].some((i) => i.kind === "file")
+          )
+            ev.preventDefault();
+        });
+        document.addEventListener("drop", async (ev) => {
+          if (!S.connect || S.store) return;
+          const it = [...(ev.dataTransfer?.items || [])].find(
+            (i) => i.kind === "file",
+          );
+          if (!it) return;
+          ev.preventDefault();
+          const name = ev.dataTransfer.files[0]?.name || "";
+          if (!/\.json$/i.test(name)) {
+            toast("Déposez le fichier suivi-heures-data.json.");
+            return;
+          }
+          if (typeof it.getAsFileSystemHandle !== "function") {
+            toast(
+              "Ce navigateur ne permet pas d'écrire dans un fichier déposé : utilisez Chrome ou Edge.",
+            );
+            return;
+          }
+          try {
+            const fh = await it.getAsFileSystemHandle();
+            if (fh && fh.kind === "file") await fileAction("fdrop", fh);
+          } catch (e) {
+            S.connectErr = (e && e.message) || "Fichier déposé inutilisable.";
+            render();
+          }
+        });
+        // Le nom saisi est gardé à chaque frappe (l'écran d'ouverture peut se redessiner).
+        document.addEventListener("input", (ev) => {
+          if (ev.target.id !== "me-name") return;
+          S.me = ev.target.value.trim();
+          uiSet({ me: S.me });
+        });
+        // Mode compatibilité, étape 1 : lecture classique du fichier.
+        document.addEventListener("change", async (ev) => {
+          if (ev.target.id !== "compat-file" || !ev.target.files[0]) return;
+          try {
+            const f = ev.target.files[0];
+            S.compatData = normalizeFile(JSON.parse(await f.text()));
+            S.compatName = f.name;
+            S.connectErr = "";
+            if (S.compatHandle) {
+              if (f.name !== S.compatHandle.name) {
+                S.compatData = null;
+                S.connectErr = `Choisissez le même fichier « ${S.compatHandle.name} » (vous avez choisi « ${f.name} »).`;
+                render();
+                return;
+              }
+              await fileAction("fcompat2");
+              return;
+            }
+          } catch (e) {
+            S.connectErr = e.message || "Fichier illisible.";
+          }
+          render();
+        });
+        // Consultation seule d'un fichier choisi (navigateurs sans écriture directe).
+        document.addEventListener("change", async (ev) => {
+          if (ev.target.id !== "ro-file" || !ev.target.files[0]) return;
+          try {
+            const data = normalizeFile(
+              JSON.parse(await ev.target.files[0].text()),
+            );
+            const fake = {
+              name: ev.target.files[0].name,
+              getFile: async () => ev.target.files[0],
+            };
+            S.canWrite = false;
+            startStore(fileStore(fake, data, S.me || "", false));
+            fileBanner();
+          } catch (e) {
+            S.connectErr = e.message || "Fichier illisible.";
+            render();
+          }
+        });
+        /* ---------- Paramètres : personnel de jour, repos le week-end ---------- */
+        // h : heures prévues par jour de la semaine (dimanche = 0 … samedi = 6).
+        const DEFAULT_PARAMS = { h: [0, 7, 7, 7, 7, 7, 0], feries: true };
+        const pad2 = (n) => String(n).padStart(2, "0");
+        // Jours fériés en France (Pâques par l'algorithme de Meeus).
+        const ferieCache = {};
+        function feriesOf(y) {
+          if (ferieCache[y]) return ferieCache[y];
+          const a = y % 19,
+            b = Math.floor(y / 100),
+            c = y % 100,
+            d = Math.floor(b / 4),
+            e = b % 4,
+            f = Math.floor((b + 8) / 25),
+            g = Math.floor((b - f + 1) / 3),
+            h = (19 * a + b - d - g + 15) % 30,
+            i = Math.floor(c / 4),
+            k = c % 4,
+            l = (32 + 2 * e + 2 * i - h - k) % 7,
+            m = Math.floor((a + 11 * h + 22 * l) / 451),
+            mo = Math.floor((h + l - 7 * m + 114) / 31),
+            da = ((h + l - 7 * m + 114) % 31) + 1;
+          const p = `${y}-${pad2(mo)}-${pad2(da)}`;
+          return (ferieCache[y] = {
+            [`${y}-01-01`]: "Jour de l'an",
+            [addDays(p, 1)]: "Lundi de Pâques",
+            [`${y}-05-01`]: "Fête du travail",
+            [`${y}-05-08`]: "Victoire 1945",
+            [addDays(p, 39)]: "Ascension",
+            [addDays(p, 50)]: "Lundi de Pentecôte",
+            [`${y}-07-14`]: "Fête nationale",
+            [`${y}-08-15`]: "Assomption",
+            [`${y}-11-01`]: "Toussaint",
+            [`${y}-11-11`]: "Armistice 1918",
+            [`${y}-12-25`]: "Noël",
+          });
+        }
+        const ferie = (ds) =>
+          S.params.feries ? feriesOf(Number(ds.slice(0, 4)))[ds] || "" : "";
+        const isWe = (ds) => dow(ds) === 0 || dow(ds) === 6;
+        // Heures prévues pour un agent un jour donné.
+        const planned = (a, ds) =>
+          ferie(ds) ? 0 : Number(S.params.h[dow(ds)]) || 0;
+        const fmtH = (h) =>
+          Number.isInteger(h)
+            ? String(h)
+            : (Math.round(h * 100) / 100).toString().replace(".", ",");
+        const sameH = (a, b) => Math.abs(a - b) < 0.01;
+
+        /* ---------- État ---------- */
+        const now = todayStr();
+        const S = {
+          store: null,
+          ready: { agents: false, params: false },
+          agents: [],
+          params: clone(DEFAULT_PARAMS),
+          months: {},
+          monthSubs: {},
+          ym: ymOf(now),
+          tab: uiGet().tab || "pointage",
+          canWrite: true,
+          pt: { text: "", date: "", manual: false },
+          delAsk: null,
+          ptDelAsk: null,
+        };
+        const agentById = (id) => S.agents.find((a) => a.id === id);
+        const sortedAgents = () =>
+          [...S.agents].sort(
+            (x, y) =>
+              (x.service || "").localeCompare(y.service || "", "fr") ||
+              (x.nom || "").localeCompare(y.nom || "", "fr") ||
+              (x.prenom || "").localeCompare(y.prenom || "", "fr") ||
+              (x.mat || "").localeCompare(y.mat || ""),
+          );
+
+        /* ---------- Pointage : heures relevées par la pointeuse ---------- */
+        // mois.pt = { agentId: { date: { h: heures décimales, t: valeur brute « 7,30 », k: cause } } }
+        const ptOf = (id, ds) => S.months[ymOf(ds)]?.pt?.[id]?.[ds] || null;
+        // Matricule sans les zéros de tête : « 01532 » et « 1532 » désignent le même agent.
+        const matKey = (m) =>
+          String(m || "")
+            .replace(/\D/g, "")
+            .replace(/^0+/, "");
+        // La pointeuse écrit heures,minutes : « 7,30 » = 7 h 30 = 7,5 h.
+        function hmToH(raw) {
+          const [H, M = "0"] = String(raw).split(/[,.]/);
+          const mm = M.length === 1 ? Number(M) * 10 : Number(M);
+          return mm < 60 ? Number(H) + mm / 60 : Number(H) + Number("0." + M);
+        }
+        const fmtHM = (raw) => {
+          const [H, M = "00"] = String(raw).split(/[,.]/);
+          return `${Number(H)}h${M.padEnd(2, "0")}`;
+        };
+        // Lit l'export : la date d'en-tête (« Data 16 12 2026 »), puis une ligne par matricule ;
+        // les heures travaillées sont la valeur « heures,minutes » (« 12,00 »), sinon 0.
+        function parsePointage(txt) {
+          const lines = [];
+          let date = null;
+          for (const raw of String(txt || "").split(/\r?\n/)) {
+            const line = raw.replace(/\t/g, " ");
+            const dm = line.match(
+              /\bDat[ae]\s*:?\s+(\d{1,2})[\s/.-]+(\d{1,2})[\s/.-]+(\d{2,4})\b/i,
+            );
+            if (dm) {
+              let y = +dm[3];
+              if (y < 100) y += 2000;
+              if (+dm[2] >= 1 && +dm[2] <= 12 && +dm[1] >= 1 && +dm[1] <= 31)
+                date = `${y}-${pad2(dm[2])}-${pad2(dm[1])}`;
+              continue;
+            }
+            const m = line.match(/^\s*(\d{3,7})\s+(\S.*)$/);
+            if (!m) continue;
+            const rest = m[2];
+            const name = rest
+              .slice(0, 12)
+              .replace(/\s+\d.*$/, "")
+              .trim();
+            const hm = rest.match(/(?:^|\s)(\d{1,2}[,.]\d{1,2})(?=\s|$)/);
+            const cm = rest.slice(12).match(/(?:^|\s)([A-Z]{2,5})(?=\s|$)/);
+            lines.push({
+              mat: m[1],
+              name,
+              h: hm ? hmToH(hm[1]) : 0,
+              t: hm ? hm[1].replace(".", ",") : "0,00",
+              k: cm ? cm[1] : "",
+              date,
+            });
+          }
+          return lines;
+        }
+        function ptAnalyse() {
+          const st = S.pt;
+          const lines = parsePointage(st.text);
+          const found = [...new Set(lines.map((l) => l.date).filter(Boolean))];
+          if (!st.manual) st.date = found[0] || st.date || "";
+          const byMat = new Map();
+          for (const a of S.agents) {
+            const k = matKey(a.mat);
+            if (k && !byMat.has(k)) byMat.set(k, a);
+          }
+          const rows = lines.map((l) => {
+            const ds = st.manual || !l.date ? st.date : l.date;
+            const a = byMat.get(matKey(l.mat)) || null;
+            return { ...l, ds, a, plan: a && ds ? planned(a, ds) : null };
+          });
+          return { rows, found };
+        }
+        // Écritures groupées par mois.
+        async function ensureMonths(yms) {
+          for (const ym of yms)
+            if (!(ym in S.months))
+              S.months[ym] = clone(await S.store.get("mois/" + ym)) || null;
+        }
+        function writePt(changes) {
+          const work = {};
+          for (const [id, ds, v] of changes) {
+            const ym = ymOf(ds);
+            const mm = (work[ym] ??= clone(S.months[ym] || {}));
+            mm.pt ??= {};
+            if (v) (mm.pt[id] ??= {})[ds] = v;
+            else if (mm.pt[id]) {
+              delete mm.pt[id][ds];
+              if (!Object.keys(mm.pt[id]).length) delete mm.pt[id];
+            }
+          }
+          for (const ym in work) {
+            S.months[ym] = work[ym];
+            S.store.set("mois/" + ym, work[ym]);
+          }
+          render();
+        }
+        async function ptImport() {
+          const { rows } = ptAnalyse();
+          const ok = rows.filter(
+            (r) => r.a && /^\d{4}-\d\d-\d\d$/.test(r.ds || ""),
+          );
+          if (!ok.length) return toast("Aucune ligne à importer");
+          await ensureMonths([...new Set(ok.map((r) => ymOf(r.ds)))]);
+          const days = [...new Set(ok.map((r) => r.ds))];
+          S.pt = { text: "", date: "", manual: false };
+          writePt(
+            ok.map((r) => [
+              r.a.id,
+              r.ds,
+              r.k ? { h: r.h, t: r.t, k: r.k } : { h: r.h, t: r.t },
+            ]),
+          );
+          toast(
+            `${ok.length} agent${ok.length > 1 ? "s" : ""} importé${ok.length > 1 ? "s" : ""} pour le ${days.map(fmtLong).join(", ")}`,
+          );
+        }
+        async function ptDeleteDay(ds) {
+          await ensureMonths([ymOf(ds)]);
+          writePt(
+            Object.keys(S.months[ymOf(ds)]?.pt || {}).map((id) => [
+              id,
+              ds,
+              null,
+            ]),
+          );
+          toast(`Pointage du ${fmtLong(ds)} supprimé`);
+        }
+        // Fiches créées à partir des lignes de matricules inconnus (nom tronqué par la pointeuse).
+        async function ptCreateUnknown() {
+          const { rows } = ptAnalyse();
+          const seen = new Set();
+          let n = 0;
+          for (const r of rows) {
+            const k = matKey(r.mat);
+            if (r.a || !k || seen.has(k)) continue;
+            seen.add(k);
+            const [nom, ...pr] = r.name.split(/\s+/);
+            await S.store.set("agents/" + S.store.newId(), {
+              mat: r.mat,
+              nom: nom || r.name,
+              prenom: pr.join(" "),
+              service: "",
+            });
+            n++;
+          }
+          toast(
+            `${n} fiche${n > 1 ? "s" : ""} créée${n > 1 ? "s" : ""} : vérifiez les noms dans l'onglet Agents`,
+          );
+        }
+
+        /* ---------- Affichage ---------- */
+        function render() {
+          const [y, m] = S.ym.split("-").map(Number);
+          $("#mlabel").textContent = `${MONTHS[m - 1]} ${y}`;
+          document
+            .querySelectorAll(".tab")
+            .forEach((b) =>
+              b.setAttribute("aria-selected", String(b.dataset.tab === S.tab)),
+            );
+          $("#rot").textContent =
+            `${S.agents.filter((a) => !a.archive).length} agents · ${S.params.h
+              .map((h, i) => (h ? DOW[i] : ""))
+              .filter(Boolean)
+              .join(" ")}`;
+          const v = $("#view");
+          const fid = document.activeElement && document.activeElement.id;
+          if (S.connect && !S.store) {
+            v.innerHTML = viewConnect();
+            return;
+          }
+          if (!S.ready.agents || !S.ready.params) {
+            v.innerHTML = `<div class="panel"><p class="muted">Chargement…</p></div>`;
+            return;
+          }
+          v.innerHTML = S.tab === "agents" ? viewAgents() : viewPointage();
+          if (fid) {
+            const el = document.getElementById(fid);
+            if (el && el !== document.activeElement)
+              el.focus({ preventScroll: true });
+          }
+        }
+
+        function ptPreview() {
+          const st = S.pt;
+          if (!st.text.trim())
+            return `<p class="note">Collez ci-dessus l'export de la pointeuse (en-tête compris, pour la date). L'aperçu s'affiche ici avant l'import.</p>`;
+          const { rows, found } = ptAnalyse();
+          if (!rows.length)
+            return `<p class="note" style="color:var(--bad)">Aucune ligne de matricule reconnue dans le texte collé.</p>`;
+          const ok = rows.filter((r) => r.a);
+          const unk = rows.filter((r) => !r.a);
+          const s = (n) => (n > 1 ? "s" : "");
+          const dateOk = rows.every((r) =>
+            /^\d{4}-\d\d-\d\d$/.test(r.ds || ""),
+          );
+          const diff = ok.filter(
+            (r) => r.plan !== null && !sameH(r.plan, r.h),
+          ).length;
+          const already = ok.filter((r) => dateOk && ptOf(r.a.id, r.ds)).length;
+          const day = dateOk && rows[0].ds;
+          const body = rows
+            .map((r) => {
+              const d = r.a && r.plan !== null && !sameH(r.plan, r.h);
+              return `<tr><td class="mono">${esc(r.mat)}</td><td>${esc(r.name)}</td><td>${r.a ? `${esc(fullName(r.a))}${r.a.service ? ` <span class="muted">· ${esc(r.a.service)}</span>` : ""}` : `<span style="color:var(--bad)">Matricule inconnu</span>`}</td><td>${r.ds ? fmtShort(r.ds) : "—"}</td><td class="num">${r.plan === null ? "" : fmtH(r.plan)}</td><td class="num${d ? " ptdiff" : ""}" title="Pointeuse : ${esc(r.t)} = ${fmtHM(r.t)}"><b>${fmtH(r.h)}</b>${r.h % 1 ? ` <span class="muted">(${fmtHM(r.t)})</span>` : ""}</td><td>${esc(r.k)}</td></tr>`;
+            })
+            .join("");
+          return `<div class="filebar" style="margin:4px 0 8px">
+        <p class="note" style="margin:0"><b>${rows.length}</b> ligne${s(rows.length)} lue${s(rows.length)} · <b>${ok.length}</b> agent${s(ok.length)} reconnu${s(ok.length)}${unk.length ? ` · <span style="color:var(--bad)">${unk.length} matricule${s(unk.length)} inconnu${s(unk.length)}</span>` : ""}${diff ? ` · <span style="color:var(--mal-fg)">${diff} écart${s(diff)} avec les heures prévues</span>` : ""}${already ? ` · ${already} déjà importé${s(already)} (sera remplacé)` : ""}${found.length > 1 ? ` · ${found.length} dates d'en-tête` : ""}${day && (isWe(day) || ferie(day)) ? ` · <b>${esc(ferie(day) || "week-end")}</b>` : ""}</p>
+        <div class="choices">
+          ${S.canWrite && unk.length ? `<button class="btn" data-act="ptcreate">Créer ${unk.length} fiche${s(unk.length)} agent</button>` : ""}
+          ${S.canWrite ? `<button class="btn primary" data-act="ptimport" ${ok.length && dateOk ? "" : "disabled"}>Importer ${ok.length} agent${s(ok.length)}</button>` : ""}
+        </div>
+      </div>
+      ${dateOk ? "" : `<p class="note" style="color:var(--bad)">Date introuvable dans l'en-tête : indiquez-la ci-dessus.</p>`}
+      ${unk.length ? `<p class="note">Les matricules inconnus sont ignorés à l'import. « Créer les fiches » les ajoute avec le nom lu sur la pointeuse (souvent tronqué) : vous pourrez le corriger dans l'onglet Agents.</p>` : ""}
+      <div class="tablewrap"><table class="list">
+        <thead><tr><th>Matr.</th><th>Nom (pointeuse)</th><th>Agent</th><th>Date</th><th class="num">Prévu</th><th class="num">Pointé</th><th>Cause</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>`;
+        }
+
+        function viewPointage() {
+          const days = monthDays(S.ym);
+          const st = S.pt;
+          if (st.text.trim()) ptAnalyse(); // fixe la date lue dans l'en-tête
+          const ro = S.canWrite ? "" : "disabled";
+          const pt = S.months[S.ym]?.pt || {};
+          const count = {};
+          for (const id in pt)
+            for (const ds in pt[id]) count[ds] = (count[ds] || 0) + 1;
+          const imported = Object.keys(count).sort();
+          const cols = [];
+          for (const ds of days) {
+            cols.push({ ds });
+            if (dow(ds) === 0 || ds === days[days.length - 1])
+              cols.push({ wk: mondayOf(ds) });
+          }
+          const weekDays = (w) =>
+            Array.from({ length: 7 }, (_, i) => addDays(w, i));
+          const s = (n) => (n > 1 ? "s" : "");
+          const agents = sortedAgents().filter(
+            (a) => !a.archive || days.some((d) => ptOf(a.id, d)),
+          );
+          const tsv = [
+            "Matricule\tNom\tPrénom\tService\t" +
+              cols
+                .map((c) => (c.ds ? fmtShort(c.ds) : `S${isoWeek(c.wk)}`))
+                .join("\t") +
+              "\tMois pointé\tMois prévu\tÉcart",
+          ];
+          let rows = "",
+            svc = null;
+          for (const a of agents) {
+            if ((a.service || "") !== svc) {
+              svc = a.service || "";
+              rows += `<tr class="grp"><td colspan="${cols.length + 5}">${esc(svc || "Sans service")}</td></tr>`;
+            }
+            let tot = 0,
+              totPlan = 0;
+            const cells = cols.map((c) => {
+              if (c.wk) {
+                const wd = weekDays(c.wk).filter((d) => ptOf(a.id, d));
+                const h = wd.reduce((x, d) => x + ptOf(a.id, d).h, 0);
+                const plan = wd.reduce((x, d) => x + planned(a, d), 0);
+                return {
+                  v: wd.length ? fmtH(h) : "",
+                  html: `<td class="num wk${wd.length && !sameH(h, plan) ? " ptdiff" : ""}" title="Semaine ${isoWeek(c.wk)} (${fmtShort(c.wk)} – ${fmtShort(addDays(c.wk, 6))}) : ${wd.length} jour${s(wd.length)} pointé${s(wd.length)}, ${fmtH(h)} h pointées pour ${fmtH(plan)} h prévues">${wd.length ? fmtH(h) : ""}</td>`,
+                };
+              }
+              const p = ptOf(a.id, c.ds);
+              const fe = ferie(c.ds);
+              const we = isWe(c.ds) || fe ? " we" : "";
+              const plan = planned(a, c.ds);
+              if (!p)
+                return {
+                  v: "",
+                  html: `<td class="num ptnone${we}" title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : pas encore pointé${plan ? ` (prévu ${fmtH(plan)} h)` : ""}">${count[c.ds] && plan ? "?" : ""}</td>`,
+                };
+              tot += p.h;
+              totPlan += plan;
+              return {
+                v: fmtH(p.h),
+                html: `<td class="num${we}${!sameH(p.h, plan) ? " ptdiff" : ""}" title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : ${fmtH(p.h)} h pointées (${fmtHM(p.t)}), ${fmtH(plan)} h prévues${p.k ? ` · cause ${esc(p.k)}` : ""}">${p.h ? fmtH(p.h) : "0"}</td>`,
+              };
+            });
+            const ec = tot - totPlan;
+            const has = cells.some((c) => c.v !== "");
+            rows += `<tr><td class="mono">${esc(a.mat || "—")}</td><td>${esc(fullName(a))}</td>${cells.map((c) => c.html).join("")}<td class="num"><b>${has ? fmtH(tot) : ""}</b></td><td class="num">${has ? fmtH(totPlan) : ""}</td><td class="num${has && !sameH(ec, 0) ? " ptdiff" : ""}">${has ? (ec > 0 ? "+" : "") + fmtH(ec) : ""}</td></tr>`;
+            tsv.push(
+              [
+                a.mat || "",
+                a.nom || "",
+                a.prenom || "",
+                a.service || "",
+                ...cells.map((c) => c.v),
+                has ? fmtH(tot) : "",
+                has ? fmtH(totPlan) : "",
+                has ? fmtH(ec) : "",
+              ].join("\t"),
+            );
+          }
+          S.ptTsv = tsv.join("\n");
+          const head = cols
+            .map((c) => {
+              if (c.wk) return `<th class="num wk">S${isoWeek(c.wk)}</th>`;
+              const fe = ferie(c.ds);
+              return `<th class="num${isWe(c.ds) || fe ? " we" : ""}${count[c.ds] ? " imp" : ""}" title="${fmtLong(c.ds)}${fe ? ` · ${esc(fe)}` : ""}${count[c.ds] ? ` : ${count[c.ds]} agents pointés` : " : pas encore importé"}">${DOW[dow(c.ds)]}<br>${Number(c.ds.slice(8))}${count[c.ds] ? "<br>✓" : fe ? "<br>F" : ""}</th>`;
+            })
+            .join("");
+          const delAsk = S.ptDelAsk;
+          return `<div style="display:flex;flex-direction:column;gap:16px">
+      <div class="panel">
+        <h2>Importer un pointage</h2>
+        <p class="note">Copiez l'export journalier de la pointeuse puis collez-le ici (Ctrl+V). La date est lue dans l'en-tête (« Data 16 12 2026 »), chaque ligne est rattachée à l'agent par son matricule (les zéros de tête sont ignorés) et les heures travaillées sont la colonne « Heur Trav », en heures,minutes (« 7,30 » = 7 h 30 = 7,5 h) ; une ligne sans heures compte 0 h.</p>
+        <textarea id="pt-text" class="ptpaste" spellcheck="false" placeholder="Collez ici l'export de la pointeuse…" ${ro}>${esc(st.text)}</textarea>
+        <div class="addrow" style="margin-top:8px">
+          <label>Date du pointage<input type="date" id="pt-date" value="${esc(st.date)}" ${ro}></label>
+          ${st.text ? `<button class="btn sm" data-act="ptclear">Effacer le texte</button>` : ""}
+        </div>
+        <div id="pt-preview">${ptPreview()}</div>
+      </div>
+      <div class="panel">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+          <h2>Heures pointées</h2>
+          <button class="btn" data-act="pttsv">Copier pour Excel</button>
+        </div>
+        <p class="note">Une case par jour : heures relevées par la pointeuse. Prévu : ${S.params.h
+          .map((h, i) => [h, i])
+          .filter(([h]) => h)
+          .map(([h, i]) => `${DAYS_LONG[i]} ${fmtH(Number(h))} h`)
+          .join(
+            ", ",
+          )}${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). Après chaque dimanche, le total pointé de la semaine ; en fin de ligne, le mois pointé, le prévu des jours importés et l'écart.</p>
+        ${
+          imported.length
+            ? `<div class="ptdays" style="margin:6px 0 10px"><span class="muted" style="border:0;padding-left:0">Jours importés :</span>${imported.map((ds) => `<span>${fmtShort(ds)} <span class="muted">${count[ds]}</span>${S.canWrite ? `<button class="btn sm ghost" data-act="ptdel" data-ds="${ds}" title="Supprimer le pointage du ${fmtLong(ds)}" aria-label="Supprimer le pointage du ${fmtLong(ds)}">×</button>` : ""}</span>`).join("")}</div>
+            ${delAsk ? `<p class="confirm">Supprimer le pointage du ${fmtLong(delAsk)} ?<button class="btn sm danger" data-act="ptdelyes">Oui, supprimer</button><button class="btn sm" data-act="ptdelno">Non</button></p>` : ""}`
+            : `<p class="note">Aucun pointage importé pour ce mois.</p>`
+        }
+        ${
+          agents.length
+            ? `<div class="tablewrap"><table class="list ptgrid">
+          <thead><tr><th>Matr.</th><th>Agent</th>${head}<th class="num">Pointé</th><th class="num">Prévu</th><th class="num">Écart</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>`
+            : `<p class="note">Aucun agent : ajoutez-les dans l'onglet Agents, ou collez un pointage puis « Créer les fiches agent ».</p>`
+        }
+      </div>
+    </div>`;
+        }
+
+        function viewAgents() {
+          const ro = S.canWrite ? "" : "disabled";
+          const list = sortedAgents();
+          const rows = list
+            .map(
+              (a) => `<tr${a.archive ? ' class="muted"' : ""}>
+          <td><input type="text" id="ag-mat-${a.id}" data-ag="${a.id}" data-k="mat" value="${esc(a.mat || "")}" ${ro} aria-label="Matricule" style="min-width:70px"></td>
+          <td><input type="text" id="ag-nom-${a.id}" data-ag="${a.id}" data-k="nom" value="${esc(a.nom || "")}" ${ro} aria-label="Nom"></td>
+          <td><input type="text" id="ag-prenom-${a.id}" data-ag="${a.id}" data-k="prenom" value="${esc(a.prenom || "")}" ${ro} aria-label="Prénom"></td>
+          <td><input type="text" id="ag-service-${a.id}" data-ag="${a.id}" data-k="service" value="${esc(a.service || "")}" ${ro} aria-label="Service"></td>
+          <td><label class="check"><input type="checkbox" id="ag-archive-${a.id}" data-ag="${a.id}" data-k="archive" ${a.archive ? "checked" : ""} ${ro}> Parti</label></td>
+          <td>${
+            !S.canWrite
+              ? ""
+              : S.delAsk === a.id
+                ? `<span class="confirm">Supprimer ?<button class="btn sm danger" data-act="agdelyes" data-id="${a.id}">Oui</button><button class="btn sm" data-act="agdelno">Non</button></span>`
+                : `<button class="btn sm ghost" data-act="agdel" data-id="${a.id}" aria-label="Supprimer ${esc(fullName(a))}">Supprimer</button>`
+          }</td></tr>`,
+            )
+            .join("");
+          const p = S.params;
+          const order = [1, 2, 3, 4, 5, 6, 0];
+          return `<div style="display:flex;flex-direction:column;gap:16px">
+      <div class="panel">
+        <h2>Agents <span class="muted" style="font-family:var(--f-body);font-size:14px;font-weight:500">${list.length}</span></h2>
+        <p class="note">Le matricule doit être celui de la pointeuse (les zéros de tête ne comptent pas). Le service sert à regrouper les agents dans le tableau des heures. « Parti » : l'agent n'apparaît plus, sauf les mois où il a des heures pointées.</p>
+        ${
+          S.canWrite
+            ? `<div class="addrow" style="margin:8px 0">
+          <label>Matricule<input type="text" id="new-mat" style="width:90px"></label>
+          <label>Nom<input type="text" id="new-nom"></label>
+          <label>Prénom<input type="text" id="new-prenom"></label>
+          <label>Service<input type="text" id="new-service"></label>
+          <button class="btn primary" data-act="agadd">Ajouter</button>
+        </div>`
+            : ""
+        }
+        <div class="tablewrap"><table class="list">
+          <thead><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Service</th><th></th><th></th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="6" class="muted">Aucun agent pour l'instant.</td></tr>`}</tbody>
+        </table></div>
+      </div>
+      ${
+        S.canWrite
+          ? `<div class="panel">
+        <h3>Importer une liste depuis Excel</h3>
+        <p class="note">Une ligne par agent : matricule, nom, prénom, service (séparés par des tabulations, comme un copier-coller d'Excel, ou par des points-virgules). Un matricule déjà connu met la fiche à jour.</p>
+        <textarea id="agimport-txt" class="ptpaste" style="min-height:100px" placeholder="01532;PAIN;Florian;Expédition"></textarea>
+        <div class="choices" style="margin-top:8px"><button class="btn" data-act="agimport">Importer la liste</button></div>
+      </div>`
+          : ""
+      }
+      <div class="panel">
+        <h3>Heures prévues</h3>
+        <p class="note">Heures attendues chaque jour pour comparer avec la pointeuse. Personnel de jour en repos le week-end : samedi et dimanche à 0.</p>
+        <div class="addrow">${order.map((i) => `<label>${DAYS_LONG[i]}<input type="number" id="p-h-${i}" min="0" max="24" step="0.25" value="${esc(String(p.h[i] ?? 0))}" style="width:70px" ${ro}></label>`).join("")}
+          <label class="check"><input type="checkbox" id="p-feries" ${p.feries ? "checked" : ""} ${ro}> Jours fériés non travaillés</label>
+        </div>
+      </div>
+    </div>`;
+        }
+
+        async function importAgents(txt) {
+          let add = 0,
+            upd = 0;
+          for (const l of String(txt || "").split(/\r?\n/)) {
+            const [mat = "", nom = "", prenom = "", service = ""] = l
+              .split(/\t|;/)
+              .map((x) => x.trim());
+            if (!matKey(mat) || !nom) continue;
+            const ex = S.agents.find((a) => matKey(a.mat) === matKey(mat));
+            if (ex) {
+              const { id, ...rest } = ex;
+              await S.store.set("agents/" + id, {
+                ...rest,
+                mat,
+                nom,
+                prenom,
+                service: service || rest.service || "",
+              });
+              upd++;
+            } else {
+              await S.store.set("agents/" + S.store.newId(), {
+                mat,
+                nom,
+                prenom,
+                service,
+              });
+              add++;
+            }
+          }
+          toast(
+            `${add} agent${add > 1 ? "s" : ""} ajouté${add > 1 ? "s" : ""}, ${upd} mis à jour`,
+          );
+        }
+
+        /* ---------- Événements ---------- */
+        document.addEventListener("click", async (ev) => {
+          const b = ev.target.closest("[data-act]");
+          if (
+            b &&
+            /^f(open|new|reopen|close|reload|take|force|forceno|local|backup|compat2|compatno|resetask|resetno|reset)$/.test(
+              b.dataset.act,
+            )
+          ) {
+            await fileAction(b.dataset.act);
+            return;
+          }
+          if (!b) return;
+          const act = b.dataset.act;
+          if (act === "tab") {
+            S.tab = b.dataset.tab;
+            uiSet({ tab: S.tab });
+            render();
+          } else if (act === "ptimport") await ptImport();
+          else if (act === "ptcreate") await ptCreateUnknown();
+          else if (act === "ptclear") {
+            S.pt = { text: "", date: "", manual: false };
+            render();
+          } else if (act === "ptdel") {
+            S.ptDelAsk = b.dataset.ds;
+            render();
+          } else if (act === "ptdelno") {
+            S.ptDelAsk = null;
+            render();
+          } else if (act === "ptdelyes") {
+            const ds = S.ptDelAsk;
+            S.ptDelAsk = null;
+            if (ds) await ptDeleteDay(ds);
+          } else if (act === "pttsv") {
+            try {
+              await navigator.clipboard.writeText(S.ptTsv);
+              toast("Tableau copié : collez-le dans Excel");
+            } catch {
+              toast("Copie impossible dans ce navigateur");
+            }
+          } else if (act === "agadd") {
+            const val = (k) => ($("#new-" + k)?.value || "").trim();
+            if (!val("mat") || !val("nom"))
+              return toast("Indiquez au moins le matricule et le nom");
+            if (S.agents.some((a) => matKey(a.mat) === matKey(val("mat"))))
+              return toast("Ce matricule existe déjà");
+            await S.store.set("agents/" + S.store.newId(), {
+              mat: val("mat"),
+              nom: val("nom"),
+              prenom: val("prenom"),
+              service: val("service"),
+            });
+            toast("Agent ajouté");
+          } else if (act === "agimport") {
+            await importAgents($("#agimport-txt")?.value);
+          } else if (act === "agdel") {
+            S.delAsk = b.dataset.id;
+            render();
+          } else if (act === "agdelno") {
+            S.delAsk = null;
+            render();
+          } else if (act === "agdelyes") {
+            S.delAsk = null;
+            await S.store.del("agents/" + b.dataset.id);
+            toast("Agent supprimé (ses heures pointées restent dans la base)");
+          }
+        });
+        // L'aperçu se met à jour sans redessiner la zone de collage.
+        function ptRefresh() {
+          const box = document.getElementById("pt-preview");
+          if (box) box.innerHTML = ptPreview();
+          const di = document.getElementById("pt-date");
+          if (di && !S.pt.manual) di.value = S.pt.date;
+        }
+        document.addEventListener("input", (ev) => {
+          if (ev.target.id !== "pt-text") return;
+          const had = !!S.pt.text;
+          S.pt.text = ev.target.value;
+          if (!S.pt.text.trim())
+            S.pt = { text: S.pt.text, date: "", manual: false };
+          if (had !== !!S.pt.text) render();
+          else ptRefresh();
+          const ds = S.pt.date;
+          if (/^\d{4}-\d\d-\d\d$/.test(ds) && !(ymOf(ds) in S.months))
+            ensureMonths([ymOf(ds)]).then(ptRefresh);
+        });
+        document.addEventListener("change", async (ev) => {
+          const el = ev.target;
+          if (el.id === "pt-date") {
+            S.pt.date = el.value;
+            S.pt.manual = !!el.value;
+            ptRefresh();
+            if (S.pt.date && !(ymOf(S.pt.date) in S.months))
+              ensureMonths([ymOf(S.pt.date)]).then(ptRefresh);
+            return;
+          }
+          if (el.dataset && el.dataset.ag) {
+            const a = agentById(el.dataset.ag);
+            if (!a) return;
+            const { id, ...rest } = a;
+            const k = el.dataset.k;
+            const v = el.type === "checkbox" ? el.checked : el.value.trim();
+            if (
+              k === "mat" &&
+              (!matKey(v) ||
+                S.agents.some(
+                  (x) => x.id !== id && matKey(x.mat) === matKey(v),
+                ))
+            ) {
+              toast(matKey(v) ? "Ce matricule existe déjà" : "Matricule vide");
+              el.value = a.mat || "";
+              return;
+            }
+            await S.store.set("agents/" + id, { ...rest, [k]: v });
+            return;
+          }
+          if (el.id === "p-feries" || /^p-h-\d$/.test(el.id)) {
+            const p = clone(S.params);
+            if (el.id === "p-feries") p.feries = el.checked;
+            else {
+              const n = Number(String(el.value).replace(",", "."));
+              p.h[Number(el.id.slice(4))] =
+                Number.isFinite(n) && n >= 0 && n <= 24 ? n : 0;
+            }
+            S.params = p;
+            await S.store.set("config/params", p);
+            render();
+          }
+        });
+
+        /* ---------- Abonnements ---------- */
+        function goMonth(ym) {
+          S.ym = ym;
+          S.ptDelAsk = null;
+          watchMonths();
+          render();
+        }
+        function watchMonths() {
+          const need = [ymAdd(S.ym, -1), S.ym, ymAdd(S.ym, 1)];
+          for (const ym of Object.keys(S.monthSubs))
+            if (!need.includes(ym)) {
+              S.monthSubs[ym]();
+              delete S.monthSubs[ym];
+            }
+          for (const ym of need)
+            if (!S.monthSubs[ym])
+              S.monthSubs[ym] = S.store.watchDoc("mois/" + ym, (d) => {
+                S.months[ym] = d ? clone(d) : null;
+                render();
+              });
+        }
+        $("#prev").onclick = () => goMonth(ymAdd(S.ym, -1));
+        $("#next").onclick = () => goMonth(ymAdd(S.ym, 1));
+        $("#today").onclick = () => goMonth(ymOf(now));
+
+        async function boot() {
+          // Version autonome : la base est un fichier JSON partagé.
+          if (window.claude) {
+            startStore(localStore());
+            const b = $("#banner");
+            b.hidden = false;
+            b.textContent =
+              "Données enregistrées dans ce navigateur uniquement.";
+            return;
+          }
+          S.connect = true;
+          S.me = uiGet().me || "";
+          S.lastHandle = FS_OK ? await idb("get") : null;
+          render();
+        }
+        function startStore(store) {
+          S.store = store;
+          S.store.watchCol("agents", (list) => {
+            S.agents = list;
+            S.ready.agents = true;
+            render();
+          });
+          S.store.watchDoc("config/params", (p) => {
+            S.params = { ...clone(DEFAULT_PARAMS), ...(p ? clone(p) : {}) };
+            S.ready.params = true;
+            render();
+          });
+          watchMonths();
+          render();
+        }
+        boot();
+      })();
+    </script>
+  </body>
+</html>
