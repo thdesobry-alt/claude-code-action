@@ -6,7 +6,7 @@
     <title>Suivi des heures</title>
     <meta
       name="claude:search"
-      content="Suivi mensuel des heures travaillées d'un personnel de jour, alimenté par copier-coller de l'export de la pointeuse. Tableau jour par jour avec totaux par semaine, écarts avec les heures prévues et export Excel."
+      content="Suivi mensuel des heures travaillées d'un personnel de jour, alimenté par copier-coller de l'export de la pointeuse. Tableau jour par jour avec écarts avec les heures prévues et export Excel."
     />
     <link
       rel="icon"
@@ -1256,11 +1256,6 @@
       .ptgrid .we {
         background: var(--weekend);
       }
-      .ptgrid .wk {
-        background: var(--surface-2);
-        font-weight: 700;
-        border-left: 2px solid var(--line-strong);
-      }
       .ptgrid tr > :nth-child(2) {
         position: sticky;
         left: 0;
@@ -1738,13 +1733,6 @@
             { length: daysIn(ym) },
             (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`,
           );
-        const mondayOf = (ds) => addDays(ds, -((dow(ds) + 6) % 7));
-        const isoWeek = (ds) => {
-          const thu = addDays(mondayOf(ds), 3);
-          return (
-            1 + Math.floor((dnum(thu) - dnum(`${thu.slice(0, 4)}-01-01`)) / 7)
-          );
-        };
         const todayStr = () => {
           const t = new Date();
           return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
@@ -1808,7 +1796,7 @@
         /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
         // { application, format, revision, modifie_le, parametres, agents: {id: agent}, mois: {"AAAA-MM": mois} }
         // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
-        const APP_VERSION = "31/12/2026 (g)";
+        const APP_VERSION = "31/12/2026 (h)";
         const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
         const PICK = {
@@ -2631,14 +2619,7 @@
           for (const id in pt)
             for (const ds in pt[id]) count[ds] = (count[ds] || 0) + 1;
           const imported = Object.keys(count).sort();
-          const cols = [];
-          for (const ds of days) {
-            cols.push({ ds });
-            if (dow(ds) === 0 || ds === days[days.length - 1])
-              cols.push({ wk: mondayOf(ds) });
-          }
-          const weekDays = (w) =>
-            Array.from({ length: 7 }, (_, i) => addDays(w, i));
+          const cols = days.map((ds) => ({ ds }));
           const s = (n) => (n > 1 ? "s" : "");
           const agents = sortedAgents().filter(
             (a) =>
@@ -2646,9 +2627,7 @@
           );
           const tsv = [
             "Matricule\tNom\tPrénom\tÉquipe\t" +
-              cols
-                .map((c) => (c.ds ? fmtShort(c.ds) : `S${isoWeek(c.wk)}`))
-                .join("\t") +
+              cols.map((c) => fmtShort(c.ds)).join("\t") +
               "\tMois pointé\tMois prévu\tÉcart",
           ];
           let rows = "",
@@ -2667,17 +2646,6 @@
             let tot = 0,
               totPlan = 0;
             const cells = cols.map((c) => {
-              if (c.wk) {
-                const wd = weekDays(c.wk)
-                  .map((d) => dayOf(a, d))
-                  .filter(Boolean);
-                const h = wd.reduce((x, d) => x + d.h, 0);
-                const plan = wd.reduce((x, d) => x + d.plan, 0);
-                return {
-                  v: wd.length ? fmtH(h) : "",
-                  html: `<td class="num wk${wd.length && !sameH(h, plan) ? " ptdiff" : ""}" title="Semaine ${isoWeek(c.wk)} (${fmtShort(c.wk)} – ${fmtShort(addDays(c.wk, 6))}) : ${wd.length} jour${s(wd.length)} compté${s(wd.length)}, ${fmtH(h)} h pour ${fmtH(plan)} h prévues">${wd.length ? fmtH(h) : ""}</td>`,
-                };
-              }
               const day = dayOf(a, c.ds);
               const fe = ferie(c.ds);
               const we = isWe(c.ds) || fe ? " we" : "";
@@ -2722,10 +2690,7 @@
           }
           // Facturation machine : une ligne par machine, total du site sur la ligne du site.
           const mcVal = (keys, c) =>
-            (c.ds ? [c.ds] : weekDays(c.wk)).reduce(
-              (x, d) => x + keys.reduce((t, k) => t + mcOf(k, d), 0),
-              0,
-            );
+            keys.reduce((t, k) => t + mcOf(k, c.ds), 0);
           const mcMonth = (keys) =>
             days.reduce((x, ds) => x + mcVal(keys, { ds }), 0);
           const show = (h) => (h ? fmtH(h) : "");
@@ -2746,7 +2711,7 @@
             return `<tr class="${cls}"><td></td><td>${esc(label)}</td>${cols.map(cell).join("")}<td class="num"><b>${tot}</b></td><td></td><td></td></tr>`;
           };
           const total = (keys) => (c) =>
-            `<td class="num${c.wk ? " wk" : ""}">${show(mcVal(keys, c))}</td>`;
+            `<td class="num">${show(mcVal(keys, c))}</td>`;
           const siteKeys = (site) => MACHINES.map((m) => `${site}|${m}`);
           rows += mcRow(
             "grp",
@@ -2758,17 +2723,18 @@
             rows += mcRow("site", site, siteKeys(site), total(siteKeys(site)));
             MACHINES.forEach((m, j) => {
               const k = `${site}|${m}`;
-              rows += mcRow("mc", m, [k], (c) =>
-                c.wk
-                  ? total([k])(c)
-                  : `<td class="mcell${isWe(c.ds) || ferie(c.ds) ? " we" : ""}"><input type="text" inputmode="decimal" autocomplete="off" id="mc-${i * MACHINES.length + j}-${c.ds}" data-mc="${k}" data-ds="${c.ds}" value="${show(mcOf(k, c.ds))}" ${ro} aria-label="${site} ${m}, ${fmtLong(c.ds)}" title="${site} · ${m} · ${fmtLong(c.ds)}"></td>`,
+              rows += mcRow(
+                "mc",
+                m,
+                [k],
+                (c) =>
+                  `<td class="mcell${isWe(c.ds) || ferie(c.ds) ? " we" : ""}"><input type="text" inputmode="decimal" autocomplete="off" id="mc-${i * MACHINES.length + j}-${c.ds}" data-mc="${k}" data-ds="${c.ds}" value="${show(mcOf(k, c.ds))}" ${ro} aria-label="${site} ${m}, ${fmtLong(c.ds)}" title="${site} · ${m} · ${fmtLong(c.ds)}"></td>`,
               );
             });
           });
           S.ptTsv = tsv.join("\n");
           const head = cols
             .map((c) => {
-              if (c.wk) return `<th class="num wk">S${isoWeek(c.wk)}</th>`;
               const fe = ferie(c.ds);
               return `<th class="num${isWe(c.ds) || fe ? " we" : ""}${count[c.ds] ? " imp" : ""}" title="${fmtLong(c.ds)}${fe ? ` · ${esc(fe)}` : ""}${count[c.ds] ? ` : ${count[c.ds]} agents pointés` : " : pas encore importé"}">${DOW[dow(c.ds)]}<br>${Number(c.ds.slice(8))}${count[c.ds] ? "<br>✓" : fe ? "<br>F" : ""}</th>`;
             })
@@ -2790,7 +2756,7 @@
           <h2>Heures pointées</h2>
           <button class="btn" data-act="pttsv">Copier pour Excel</button>
         </div>
-        <p class="note">Une case par jour : heures relevées par la pointeuse. Prévu : horaire de l'équipe, rappelé à côté de son nom${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). <b>Cliquez sur une case d'un agent</b> pour la mettre en CP, une deuxième fois en HM1, une troisième pour revenir à l'initial ; un jour en CP ou HM1 compte 0 h et ne crée pas d'écart. Équipes au forfait : heures remplies d'office, sans pointage. <b>Facturation machine</b> : tapez les heures dans les cases (7,5 ou 7h30), Entrée ou les flèches passent à la ligne suivante. Après chaque dimanche, le total pointé de la semaine ; en fin de ligne, le mois pointé, le prévu des jours importés et l'écart.</p>
+        <p class="note">Une case par jour : heures relevées par la pointeuse. Prévu : horaire de l'équipe, rappelé à côté de son nom${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). <b>Cliquez sur une case d'un agent</b> pour la mettre en CP, une deuxième fois en HM1, une troisième pour revenir à l'initial ; un jour en CP ou HM1 compte 0 h et ne crée pas d'écart. Équipes au forfait : heures remplies d'office, sans pointage. <b>Facturation machine</b> : tapez les heures dans les cases (7,5 ou 7h30), Entrée ou les flèches passent à la ligne suivante. En fin de ligne : le mois pointé, le prévu des jours importés et l'écart.</p>
         ${
           imported.length
             ? `<div class="ptdays" style="margin:6px 0 10px"><span class="muted" style="border:0;padding-left:0">Jours importés :</span>${imported.map((ds) => `<span>${fmtShort(ds)} <span class="muted">${count[ds]}</span>${S.canWrite ? `<button class="btn sm ghost" data-act="ptdel" data-ds="${ds}" title="Supprimer le pointage du ${fmtLong(ds)}" aria-label="Supprimer le pointage du ${fmtLong(ds)}">×</button>` : ""}</span>`).join("")}</div>

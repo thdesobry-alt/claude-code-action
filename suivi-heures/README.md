@@ -13,11 +13,11 @@ L'enregistrement est automatique, sans compte ni verrou. Si un autre poste a mod
 
 - Coller l'export de la pointeuse : la date est lue dans l'en-tête (« Data 16 12 2026 »), chaque ligne est rattachée à l'agent par son matricule (zéros de tête ignorés) et les heures sont la colonne « Heur Trav », en heures,minutes converties en heures décimales (« 7,30 » = 7,5 h). Une ligne sans heures vaut 0 h.
 - Aperçu avant import : agents reconnus, matricules inconnus, heures prévues et écarts. « Créer les fiches agent » ajoute les matricules inconnus avec le nom lu sur la pointeuse (à corriger ensuite).
-- Tableau du mois : heures pointées jour par jour, total de chaque semaine, total du mois, prévu des jours importés et écart. Écarts en rouge, week-ends et jours fériés grisés, « ? » quand un agent attendu manque dans un jour importé. Export vers Excel par copier-coller.
+- Tableau du mois : heures pointées jour par jour, total du mois, prévu des jours importés et écart. Écarts en rouge, week-ends et jours fériés grisés, « ? » quand un agent attendu manque dans un jour importé. Export vers Excel par copier-coller.
 - Un jour importé peut être supprimé ; un nouvel import du même jour remplace le précédent.
 - Un clic sur la case d'un agent la met en CP, un deuxième en HM1, un troisième revient à l'initial. Un jour en CP ou HM1 compte 0 h, sans écart ; le pointage éventuel reste en base et revient au troisième clic.
 - Équipes au forfait (case « Forfait » de l'onglet Agents, FORFAIT par défaut) : pas de pointage, 7 h remplies d'office chaque jour travaillé, réglables.
-- Facturation machine, sous les équipes : pour ITON, SAMMT et ALPA, une ligne par machine. Les heures se tapent dans les cases (« 7,5 » ou « 7h30 »), avec totaux par jour, semaine, mois, site et général. Sites et machines : constantes `SITES` et `MACHINES` de `index.html`.
+- Facturation machine, sous les équipes : pour ITON, SAMMT et ALPA, une ligne par machine. Les heures se tapent dans les cases (« 7,5 » ou « 7h30 »), avec totaux par jour, mois, site et général. Sites et machines : constantes `SITES` et `MACHINES` de `index.html`.
 - Les dates et les noms restent visibles au défilement ; la ligne et la colonne de la case survolée ou en cours de saisie sont en surbrillance.
 
 ## Onglet Agents
