@@ -1808,7 +1808,7 @@
         /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
         // { application, format, revision, modifie_le, parametres, agents: {id: agent}, mois: {"AAAA-MM": mois} }
         // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
-        const APP_VERSION = "31/12/2026 (f)";
+        const APP_VERSION = "31/12/2026 (g)";
         const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
         const PICK = {
@@ -2181,7 +2181,13 @@
 
         /* ---------- Paramètres : personnel de jour, repos le week-end ---------- */
         // h : heures prévues par jour de la semaine (dimanche = 0 … samedi = 6).
-        const DEFAULT_PARAMS = { h: [0, 7, 7, 7, 7, 7, 0], feries: true };
+        // fo : équipes au forfait (sans pointage), leurs heures sont remplies d'office.
+        const FORFAIT_H = [0, 7, 7, 7, 7, 7, 0];
+        const DEFAULT_PARAMS = {
+          h: [0, 7, 7, 7, 7, 7, 0],
+          feries: true,
+          fo: { FORFAIT: FORFAIT_H },
+        };
         const pad2 = (n) => String(n).padStart(2, "0");
         // Jours fériés en France (Pâques par l'algorithme de Meeus).
         const ferieCache = {};
@@ -2221,7 +2227,9 @@
         const isWe = (ds) => dow(ds) === 0 || dow(ds) === 6;
         // Horaire d'une équipe (params.eq) ; à défaut, l'horaire général (params.h).
         const WEEK = [1, 2, 3, 4, 5, 6, 0];
-        const hoursOf = (team) => S.params.eq?.[team || ""] || S.params.h;
+        const isForfait = (team) => !!S.params.fo?.[team || ""];
+        const hoursOf = (team) =>
+          S.params.fo?.[team || ""] || S.params.eq?.[team || ""] || S.params.h;
         // Heures prévues pour un agent un jour donné.
         const planned = (a, ds) =>
           ferie(ds) ? 0 : Number(hoursOf(a.service)[dow(ds)]) || 0;
@@ -2287,9 +2295,16 @@
         // mois.cd = { agentId: { date: "CP" | "HM1" } } : un clic passe au code suivant, puis à rien.
         const CODES = ["CP", "HM1"];
         const codeOf = (id, ds) => S.months[ymOf(ds)]?.cd?.[id]?.[ds] || "";
-        // Prévu du jour : un code justifie les heures manquantes, pas les heures en trop.
-        const planOf = (a, ds, h) =>
-          codeOf(a.id, ds) ? Math.min(planned(a, ds), h) : planned(a, ds);
+        // Heures comptées un jour donné : { h, plan, code?, p? }, ou null s'il n'y a rien à compter.
+        // Un code (CP, HM1) annule les heures du jour ; le pointage reste en base et revient au 3e clic.
+        function dayOf(a, ds) {
+          const code = codeOf(a.id, ds);
+          if (code) return { h: 0, plan: 0, code };
+          const plan = planned(a, ds);
+          if (isForfait(a.service)) return plan ? { h: plan, plan } : null;
+          const p = ptOf(a.id, ds);
+          return p && { h: p.h, plan, p };
+        }
         // mois.mc = { "SITE|MACHINE": { date: heures } }
         const SITES = ["ITON", "SAMMT", "ALPA"];
         const MACHINES = [
@@ -2405,7 +2420,17 @@
               a,
               dup,
               fill,
-              plan: a && ds ? planOf(a, ds, l.h) : null,
+              // Pas de comparaison au forfait ni sur un jour déjà en CP ou HM1.
+              skip:
+                !a || !ds
+                  ? ""
+                  : isForfait(a.service)
+                    ? "forfait, pointage non compté"
+                    : codeOf(a.id, ds) && `en ${codeOf(a.id, ds)} ce jour-là`,
+              plan:
+                a && ds && !isForfait(a.service) && !codeOf(a.id, ds)
+                  ? planned(a, ds)
+                  : null,
             };
           });
           return { rows, found };
@@ -2578,7 +2603,7 @@
           const body = rows
             .map((r) => {
               const d = r.a && r.plan !== null && !sameH(r.plan, r.h);
-              return `<tr><td class="mono">${esc(r.mat)}</td><td>${esc(r.name)}</td><td>${r.a ? `${esc(fullName(r.a))}${r.a.service ? ` <span class="muted">· ${esc(r.a.service)}</span>` : ""}${r.fill ? ` <span class="muted">· reconnu par le nom, matricule ajouté à l'import</span>` : ""}` : `<span style="color:var(--bad)">${r.dup ? "Matricule porté par plusieurs fiches" : "Matricule inconnu"}</span>`}</td><td>${r.ds ? fmtShort(r.ds) : "—"}</td><td class="num">${r.plan === null ? "" : fmtH(r.plan)}</td><td class="num${d ? " ptdiff" : ""}" title="Pointeuse : ${esc(r.t)} = ${fmtHM(r.t)}"><b>${fmtH(r.h)}</b>${r.h % 1 ? ` <span class="muted">(${fmtHM(r.t)})</span>` : ""}</td><td>${esc(r.k)}</td></tr>`;
+              return `<tr><td class="mono">${esc(r.mat)}</td><td>${esc(r.name)}</td><td>${r.a ? `${esc(fullName(r.a))}${r.a.service ? ` <span class="muted">· ${esc(r.a.service)}</span>` : ""}${r.skip ? ` <span class="muted">· ${r.skip}</span>` : ""}${r.fill ? ` <span class="muted">· reconnu par le nom, matricule ajouté à l'import</span>` : ""}` : `<span style="color:var(--bad)">${r.dup ? "Matricule porté par plusieurs fiches" : "Matricule inconnu"}</span>`}</td><td>${r.ds ? fmtShort(r.ds) : "—"}</td><td class="num">${r.plan === null ? "" : fmtH(r.plan)}</td><td class="num${d ? " ptdiff" : ""}" title="Pointeuse : ${esc(r.t)} = ${fmtHM(r.t)}"><b>${fmtH(r.h)}</b>${r.h % 1 ? ` <span class="muted">(${fmtHM(r.t)})</span>` : ""}</td><td>${esc(r.k)}</td></tr>`;
             })
             .join("");
           return `<div class="filebar" style="margin:4px 0 8px">
@@ -2635,56 +2660,52 @@
                 (i) => hoursOf(svc)[i],
               )
                 .map((i) => `${DOW[i]} ${fmtH(hoursOf(svc)[i])}`)
-                .join(" · ")}</span></span></td></tr>`;
+                .join(
+                  " · ",
+                )}${isForfait(svc) ? " · forfait, sans pointage" : ""}</span></span></td></tr>`;
             }
             let tot = 0,
               totPlan = 0;
             const cells = cols.map((c) => {
               if (c.wk) {
-                const wd = weekDays(c.wk).filter((d) => ptOf(a.id, d));
-                const h = wd.reduce((x, d) => x + ptOf(a.id, d).h, 0);
-                const plan = wd.reduce(
-                  (x, d) => x + planOf(a, d, ptOf(a.id, d).h),
-                  0,
-                );
+                const wd = weekDays(c.wk)
+                  .map((d) => dayOf(a, d))
+                  .filter(Boolean);
+                const h = wd.reduce((x, d) => x + d.h, 0);
+                const plan = wd.reduce((x, d) => x + d.plan, 0);
                 return {
                   v: wd.length ? fmtH(h) : "",
-                  html: `<td class="num wk${wd.length && !sameH(h, plan) ? " ptdiff" : ""}" title="Semaine ${isoWeek(c.wk)} (${fmtShort(c.wk)} – ${fmtShort(addDays(c.wk, 6))}) : ${wd.length} jour${s(wd.length)} pointé${s(wd.length)}, ${fmtH(h)} h pointées pour ${fmtH(plan)} h prévues">${wd.length ? fmtH(h) : ""}</td>`,
+                  html: `<td class="num wk${wd.length && !sameH(h, plan) ? " ptdiff" : ""}" title="Semaine ${isoWeek(c.wk)} (${fmtShort(c.wk)} – ${fmtShort(addDays(c.wk, 6))}) : ${wd.length} jour${s(wd.length)} compté${s(wd.length)}, ${fmtH(h)} h pour ${fmtH(plan)} h prévues">${wd.length ? fmtH(h) : ""}</td>`,
                 };
               }
-              const p = ptOf(a.id, c.ds);
+              const day = dayOf(a, c.ds);
               const fe = ferie(c.ds);
               const we = isWe(c.ds) || fe ? " we" : "";
-              const code = codeOf(a.id, c.ds);
-              const plan = planOf(a, c.ds, p ? p.h : 0);
               const click = S.canWrite
                 ? ` data-act="code" data-id="${a.id}" data-ds="${c.ds}"`
                 : "";
-              if (code) {
-                if (p) {
-                  tot += p.h;
-                  totPlan += plan;
-                }
-                const txt = code + (p && p.h ? ` ${fmtH(p.h)}` : "");
+              if (day?.code)
                 return {
-                  v: txt,
-                  html: `<td class="num code c-${code}"${click} title="${fmtLong(c.ds)} : ${code}${p ? `, ${fmtH(p.h)} h pointées` : ""}">${txt}</td>`,
+                  v: day.code,
+                  html: `<td class="num code c-${day.code}"${click} title="${fmtLong(c.ds)} : ${day.code}">${day.code}</td>`,
                 };
-              }
-              if (!p)
+              if (!day) {
+                const plan = isForfait(a.service) ? 0 : planned(a, c.ds);
                 return {
                   v: "",
-                  html: `<td class="num ptnone${we}"${click} title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : pas encore pointé${plan ? ` (prévu ${fmtH(plan)} h)` : ""}">${count[c.ds] && plan ? "?" : ""}</td>`,
+                  html: `<td class="num ptnone${we}"${click} title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""}${plan ? ` : pas encore pointé (prévu ${fmtH(plan)} h)` : ""}">${count[c.ds] && plan ? "?" : ""}</td>`,
                 };
-              tot += p.h;
+              }
+              const { h, plan, p } = day;
+              tot += h;
               totPlan += plan;
               return {
-                v: fmtH(p.h),
-                html: `<td class="num${we}${!sameH(p.h, plan) ? " ptdiff" : ""}"${click} title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : ${fmtH(p.h)} h pointées (${fmtHM(p.t)}), ${fmtH(plan)} h prévues${p.k ? ` · cause ${esc(p.k)}` : ""}">${p.h ? fmtH(p.h) : "0"}</td>`,
+                v: fmtH(h),
+                html: `<td class="num${we}${!sameH(h, plan) ? " ptdiff" : ""}"${click} title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : ${p ? `${fmtH(h)} h pointées (${fmtHM(p.t)}), ${fmtH(plan)} h prévues${p.k ? ` · cause ${esc(p.k)}` : ""}` : `${fmtH(h)} h (forfait)`}">${fmtH(h)}</td>`,
               };
             });
             const ec = tot - totPlan;
-            const has = days.some((d) => ptOf(a.id, d));
+            const has = days.some((d) => dayOf(a, d));
             rows += `<tr><td class="mono">${esc(a.mat || "—")}</td><td>${esc(fullName(a))}</td>${cells.map((c) => c.html).join("")}<td class="num"><b>${has ? fmtH(tot) : ""}</b></td><td class="num">${has ? fmtH(totPlan) : ""}</td><td class="num${has && !sameH(ec, 0) ? " ptdiff" : ""}">${has ? (ec > 0 ? "+" : "") + fmtH(ec) : ""}</td></tr>`;
             tsv.push(
               [
@@ -2769,7 +2790,7 @@
           <h2>Heures pointées</h2>
           <button class="btn" data-act="pttsv">Copier pour Excel</button>
         </div>
-        <p class="note">Une case par jour : heures relevées par la pointeuse. Prévu : horaire de l'équipe, rappelé à côté de son nom${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). <b>Cliquez sur une case d'un agent</b> pour la mettre en CP, une deuxième fois en HM1, une troisième pour revenir à l'initial ; les heures manquantes d'un jour CP ou HM1 ne comptent pas en écart. <b>Facturation machine</b> : tapez les heures dans les cases (7,5 ou 7h30), Entrée ou les flèches passent à la ligne suivante. Après chaque dimanche, le total pointé de la semaine ; en fin de ligne, le mois pointé, le prévu des jours importés et l'écart.</p>
+        <p class="note">Une case par jour : heures relevées par la pointeuse. Prévu : horaire de l'équipe, rappelé à côté de son nom${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). <b>Cliquez sur une case d'un agent</b> pour la mettre en CP, une deuxième fois en HM1, une troisième pour revenir à l'initial ; un jour en CP ou HM1 compte 0 h et ne crée pas d'écart. Équipes au forfait : heures remplies d'office, sans pointage. <b>Facturation machine</b> : tapez les heures dans les cases (7,5 ou 7h30), Entrée ou les flèches passent à la ligne suivante. Après chaque dimanche, le total pointé de la semaine ; en fin de ligne, le mois pointé, le prévu des jours importés et l'écart.</p>
         ${
           imported.length
             ? `<div class="ptdays" style="margin:6px 0 10px"><span class="muted" style="border:0;padding-left:0">Jours importés :</span>${imported.map((ds) => `<span>${fmtShort(ds)} <span class="muted">${count[ds]}</span>${S.canWrite ? `<button class="btn sm ghost" data-act="ptdel" data-ds="${ds}" title="Supprimer le pointage du ${fmtLong(ds)}" aria-label="Supprimer le pointage du ${fmtLong(ds)}">×</button>` : ""}</span>`).join("")}</div>
@@ -2859,13 +2880,13 @@
       }
       <div class="panel">
         <h3>Heures prévues</h3>
-        <p class="note">Heures attendues chaque jour pour comparer avec la pointeuse. Personnel de jour en repos le week-end : samedi et dimanche à 0. Saisie : 7,5 ou 7h30.</p>
+        <p class="note">Heures attendues chaque jour pour comparer avec la pointeuse. Personnel de jour en repos le week-end : samedi et dimanche à 0. Saisie : 7,5 ou 7h30. <b>Forfait</b> : l'équipe ne pointe pas, ses heures sont remplies d'office chaque jour travaillé.</p>
         <div class="tablewrap"><table class="list" style="width:auto">
-          <thead><tr><th>Équipe</th>${WEEK.map((i) => `<th>${DAYS_LONG[i]}</th>`).join("")}<th class="num">Semaine</th></tr></thead>
+          <thead><tr><th>Équipe</th>${WEEK.map((i) => `<th>${DAYS_LONG[i]}</th>`).join("")}<th class="num">Semaine</th><th>Forfait</th></tr></thead>
           <tbody>${groups
             .map((t, n) => {
               const h = hoursOf(t);
-              return `<tr><td><b>${esc(t || "Sans équipe")}</b></td>${WEEK.map((i) => `<td><input type="text" inputmode="decimal" autocomplete="off" id="p-h-${n}-${i}" data-team="${esc(t)}" data-day="${i}" value="${fmtH(Number(h[i]) || 0)}" style="min-width:0;width:64px" ${ro} aria-label="${esc(t || "Sans équipe")}, ${DAYS_LONG[i]}"></td>`).join("")}<td class="num"><b>${fmtH(h.reduce((x, v) => x + (Number(v) || 0), 0))}</b></td></tr>`;
+              return `<tr><td><b>${esc(t || "Sans équipe")}</b></td>${WEEK.map((i) => `<td><input type="text" inputmode="decimal" autocomplete="off" id="p-h-${n}-${i}" data-team="${esc(t)}" data-day="${i}" value="${fmtH(Number(h[i]) || 0)}" style="min-width:0;width:64px" ${ro} aria-label="${esc(t || "Sans équipe")}, ${DAYS_LONG[i]}"></td>`).join("")}<td class="num"><b>${fmtH(h.reduce((x, v) => x + (Number(v) || 0), 0))}</b></td><td><input type="checkbox" id="p-fo-${n}" data-fo="${esc(t)}" ${isForfait(t) ? "checked" : ""} ${ro} aria-label="${esc(t || "Sans équipe")} au forfait, sans pointage"></td></tr>`;
             })
             .join("")}</tbody>
         </table></div>
@@ -3036,10 +3057,18 @@
             await S.store.set("agents/" + id, { ...rest, [k]: v });
             return;
           }
-          if (el.id === "p-feries" || el.dataset?.day) {
+          if (
+            el.id === "p-feries" ||
+            el.dataset?.day ||
+            el.id.startsWith("p-fo-")
+          ) {
             const p = clone(S.params);
             if (el.id === "p-feries") p.feries = el.checked;
-            else {
+            else if (el.id.startsWith("p-fo-")) {
+              p.fo ??= {};
+              if (el.checked) p.fo[el.dataset.fo] = FORFAIT_H;
+              else delete p.fo[el.dataset.fo];
+            } else {
               const { team, day } = el.dataset;
               const h = parseHours(el.value);
               if (h === null) {
@@ -3051,7 +3080,8 @@
               }
               const row = [...hoursOf(team)];
               row[day] = h;
-              if (team) (p.eq ??= {})[team] = row;
+              if (isForfait(team)) p.fo[team] = row;
+              else if (team) (p.eq ??= {})[team] = row;
               else p.h = row;
             }
             S.params = p;
