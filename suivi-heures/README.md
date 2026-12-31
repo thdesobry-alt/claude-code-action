@@ -13,6 +13,7 @@ L'enregistrement est automatique, sans compte ni verrou. Si un autre poste a mod
 
 - Coller l'export de la pointeuse : la date est lue dans l'en-tête (« Data 16 12 2026 »), chaque ligne est rattachée à l'agent par son matricule (zéros de tête ignorés) et les heures sont la colonne « Heur Trav », en heures,minutes converties en heures décimales (« 7,30 » = 7,5 h). Une ligne sans heures vaut 0 h.
 - Aperçu avant import : agents reconnus, matricules inconnus, heures prévues et écarts. « Créer les fiches agent » ajoute les matricules inconnus avec le nom lu sur la pointeuse (à corriger ensuite).
+- Mois affiché en grand au-dessus du tableau, toujours visible en descendant ; flèches et « Aujourd'hui » pour changer de mois.
 - Tableau du mois : heures pointées jour par jour, total du mois. Écarts en rouge, week-ends et jours fériés grisés, « ? » quand un agent attendu manque dans un jour importé. Export vers Excel par copier-coller.
 - Un jour importé peut être supprimé ; un nouvel import du même jour remplace le précédent.
 - Un clic sur la case d'un agent la met en CP, un deuxième en HM1, un troisième revient à l'initial. Un jour en CP ou HM1 compte 0 h, sans écart ; le pointage éventuel reste en base et revient au troisième clic.

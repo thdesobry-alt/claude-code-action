@@ -252,19 +252,6 @@
         font-size: 12px;
         color: var(--muted);
       }
-      .monthnav {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-      }
-      .monthnav .m {
-        font-family: var(--f-display);
-        font-size: 22px;
-        font-weight: 700;
-        min-width: 170px;
-        text-align: center;
-        text-transform: capitalize;
-      }
       .btn {
         border: 1px solid var(--line-strong);
         background: var(--surface);
@@ -1266,8 +1253,33 @@
       .gridscroll {
         overflow: auto;
         max-height: calc(
-          100vh - 80px
-        ); /* marges sous le tableau comprises : en bas de page, les dates restent à l'écran */
+          100vh - 136px
+        ); /* barre du mois (56px) et marges comprises : en bas de page, le mois et les dates restent visibles */
+      }
+      .monthbar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        height: 56px;
+        white-space: nowrap;
+      }
+      .monthbar .m {
+        min-width: 290px;
+        text-align: center;
+        font: 700 34px/1 var(--f-display);
+        text-transform: uppercase;
+      }
+      .monthbar .iconbtn {
+        width: 44px;
+        height: 44px;
+        font-size: 26px;
+      }
+      @media (max-width: 600px) {
+        .monthbar .m {
+          min-width: 0;
+          font-size: 24px;
+        }
       }
       .ptgrid thead th {
         position: sticky;
@@ -1593,10 +1605,6 @@
         h1 {
           font-size: 24px;
         }
-        .monthnav .m {
-          min-width: 130px;
-          font-size: 19px;
-        }
         .plan .name {
           min-width: 140px;
           max-width: 140px;
@@ -1631,20 +1639,6 @@
         <div class="brand">
           <h1>Suivi des heures</h1>
           <span class="rot" id="rot"></span>
-        </div>
-        <div class="monthnav">
-          <button
-            class="btn iconbtn ghost"
-            id="prev"
-            aria-label="Mois précédent"
-          >
-            ‹
-          </button>
-          <div class="m" id="mlabel"></div>
-          <button class="btn iconbtn ghost" id="next" aria-label="Mois suivant">
-            ›
-          </button>
-          <button class="btn sm" id="today">Aujourd'hui</button>
         </div>
       </div>
       <div class="tabs" role="tablist">
@@ -1796,7 +1790,7 @@
         /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
         // { application, format, revision, modifie_le, parametres, agents: {id: agent}, mois: {"AAAA-MM": mois} }
         // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
-        const APP_VERSION = "31/12/2026 (j)";
+        const APP_VERSION = "31/12/2026 (k)";
         const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
         const PICK = {
@@ -2532,8 +2526,6 @@
             return;
           }
           waiting = false;
-          const [y, m] = S.ym.split("-").map(Number);
-          $("#mlabel").textContent = `${MONTHS[m - 1]} ${y}`;
           document
             .querySelectorAll(".tab")
             .forEach((b) =>
@@ -2546,8 +2538,7 @@
           const fid = act && act.id;
           const typed = act && act.dataset.mc ? act.value : null;
           const { scrollLeft = 0, scrollTop = 0 } = $(".gridscroll") || {};
-          for (const el of [$(".monthnav"), $(".tabs"), $("#rot")])
-            el.hidden = !S.store;
+          for (const el of [$(".tabs"), $("#rot")]) el.hidden = !S.store;
           if (!S.store) {
             v.innerHTML = viewConnect();
             return;
@@ -2786,7 +2777,12 @@
             ${delAsk ? `<p class="confirm">Supprimer le pointage du ${fmtLong(delAsk)} ?<button class="btn sm danger" data-act="ptdelyes">Oui, supprimer</button><button class="btn sm" data-act="ptdelno">Non</button></p>` : ""}`
             : `<p class="note">Aucun pointage importé pour ce mois.</p>`
         }
-        ${`${agents.length ? "" : `<p class="note">Aucun agent : ajoutez-les dans l'onglet Agents, ou collez un pointage puis « Créer les fiches agent ».</p>`}<div class="tablewrap gridscroll"><table class="list ptgrid">
+        ${`${agents.length ? "" : `<p class="note">Aucun agent : ajoutez-les dans l'onglet Agents, ou collez un pointage puis « Créer les fiches agent ».</p>`}<div class="monthbar">
+          <button class="btn iconbtn" id="mprev" data-act="month" data-ym="${ymAdd(S.ym, -1)}" aria-label="Mois précédent" title="Mois précédent">‹</button>
+          <div class="m" id="mlabel" aria-live="polite">${MONTHS[Number(S.ym.slice(5)) - 1]} ${S.ym.slice(0, 4)}</div>
+          <button class="btn iconbtn" id="mnext" data-act="month" data-ym="${ymAdd(S.ym, 1)}" aria-label="Mois suivant" title="Mois suivant">›</button>
+          <button class="btn" id="mtoday" data-act="month" data-ym="${ymOf(todayStr())}" ${S.ym === ymOf(todayStr()) ? "disabled" : ""}>Aujourd'hui</button>
+        </div><div class="tablewrap gridscroll"><table class="list ptgrid">
           <thead><tr><th>Matr.</th><th>Agent</th>${head}<th class="num">Pointé</th></tr></thead>
           <tbody>${rows}</tbody>
         </table></div>`}
@@ -2958,6 +2954,8 @@
             const ds = S.ptDelAsk;
             S.ptDelAsk = null;
             if (ds) await ptDeleteDay(ds);
+          } else if (act === "month") {
+            goMonth(b.dataset.ym);
           } else if (act === "pttsv") {
             try {
               await navigator.clipboard.writeText(S.ptTsv);
@@ -3159,9 +3157,6 @@
                 render();
               });
         }
-        $("#prev").onclick = () => goMonth(ymAdd(S.ym, -1));
-        $("#next").onclick = () => goMonth(ymAdd(S.ym, 1));
-        $("#today").onclick = () => goMonth(ymOf(now));
 
         function startStore(store, canWrite) {
           S.store = store;
