@@ -5,10 +5,9 @@ Application web (un seul fichier HTML, `index.html`) pour suivre les heures trav
 ## Mise en place
 
 1. Copier `index.html` et `suivi-heures-data.json` (base vierge) dans un dossier partagé.
-2. Ouvrir `index.html` dans Google Chrome ou Microsoft Edge, indiquer son nom puis « Ouvrir un fichier des heures… » et choisir `suivi-heures-data.json` (ou le glisser sur la page).
-3. Activer la sauvegarde une fois (bouton dans le bandeau) : la version précédente est copiée dans `suivi-heures-sauvegarde.json` à chaque enregistrement.
+2. Ouvrir `index.html` dans Google Chrome ou Microsoft Edge, cliquer sur « Connecter la base… » et choisir `suivi-heures-data.json` (ou le glisser sur la page). Aux ouvertures suivantes, un bouton propose directement la dernière base.
 
-Une seule personne à la fois modifie le fichier ; les autres le voient en lecture seule et peuvent reprendre la main quand il est libéré.
+L'enregistrement est automatique, sans compte ni verrou. Si un autre poste a modifié la base entre-temps, elle est rechargée au lieu d'être écrasée et un message invite à refaire la dernière saisie. Il n'y a pas de copie de sauvegarde automatique.
 
 ## Onglet Pointage
 
@@ -19,10 +18,11 @@ Une seule personne à la fois modifie le fichier ; les autres le voient en lectu
 
 ## Onglet Agents
 
-- Matricule, nom, prénom, service (regroupement dans le tableau), « Parti » pour masquer un agent qui a quitté le service.
-- Import d'une liste depuis Excel : `matricule;nom;prénom;service`.
+- Matricule, nom, prénom, équipe (regroupement dans le tableau), ordre réglable par les flèches, « Parti » pour masquer un agent. Les matricules manquants ou en double sont signalés.
+- À l'import d'un pointage, deux fiches au même matricule sont départagées par le nom ; une fiche sans matricule est reconnue par son nom et reçoit le matricule de la pointeuse.
+- Import d'une liste depuis Excel : `matricule;nom;prénom;équipe`.
 - Heures prévues par jour de la semaine (par défaut 7 h du lundi au vendredi, 0 le week-end) et jours fériés non travaillés.
 
 ## Format du fichier
 
-`{ application: "suivi-heures", format, revision, modifie_le, modifie_par, verrou, parametres: { h: [dim…sam], feries }, agents: { id: {mat, nom, prenom, service, archive} }, mois: { "AAAA-MM": { pt: { agentId: { date: { h, t, k } } } } } }`
+`{ application: "suivi-heures", format, revision, modifie_le, parametres: { h: [dim…sam], feries }, agents: { id: {mat, nom, prenom, service (équipe), ord, archive} }, mois: { "AAAA-MM": { pt: { agentId: { date: { h, t, k } } } } } }`
