@@ -1806,7 +1806,7 @@
         /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
         // { application, format, revision, modifie_le, parametres, agents: {id: agent}, mois: {"AAAA-MM": mois} }
         // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
-        const APP_VERSION = "31/12/2026 (d)";
+        const APP_VERSION = "31/12/2026 (e)";
         const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
         const PICK = {
@@ -2217,9 +2217,12 @@
         const ferie = (ds) =>
           S.params.feries ? feriesOf(Number(ds.slice(0, 4)))[ds] || "" : "";
         const isWe = (ds) => dow(ds) === 0 || dow(ds) === 6;
+        // Horaire d'une équipe (params.eq) ; à défaut, l'horaire général (params.h).
+        const WEEK = [1, 2, 3, 4, 5, 6, 0];
+        const hoursOf = (team) => S.params.eq?.[team || ""] || S.params.h;
         // Heures prévues pour un agent un jour donné.
         const planned = (a, ds) =>
-          ferie(ds) ? 0 : Number(S.params.h[dow(ds)]) || 0;
+          ferie(ds) ? 0 : Number(hoursOf(a.service)[dow(ds)]) || 0;
         const fmtH = (h) =>
           Number.isInteger(h)
             ? String(h)
@@ -2520,10 +2523,7 @@
               b.setAttribute("aria-selected", String(b.dataset.tab === S.tab)),
             );
           $("#rot").textContent =
-            `${S.agents.filter((a) => !a.archive).length} agents · ${S.params.h
-              .map((h, i) => (h ? DOW[i] : ""))
-              .filter(Boolean)
-              .join(" ")}`;
+            `${S.agents.filter((a) => !a.archive).length} agents`;
           const v = $("#view");
           const act = document.activeElement;
           const fid = act && act.id;
@@ -2629,7 +2629,11 @@
           for (const a of agents) {
             if ((a.service || "") !== svc) {
               svc = a.service || "";
-              rows += `<tr class="grp"><td colspan="${cols.length + 5}"><span style="position:sticky;left:5px">${esc(svc || "Sans équipe")}</span></td></tr>`;
+              rows += `<tr class="grp"><td colspan="${cols.length + 5}"><span style="position:sticky;left:5px">${esc(svc || "Sans équipe")} <span class="muted" style="font-family:var(--f-body);font-size:13px;font-weight:500">${WEEK.filter(
+                (i) => hoursOf(svc)[i],
+              )
+                .map((i) => `${DOW[i]} ${fmtH(hoursOf(svc)[i])}`)
+                .join(" · ")}</span></span></td></tr>`;
             }
             let tot = 0,
               totPlan = 0;
@@ -2763,13 +2767,7 @@
           <h2>Heures pointées</h2>
           <button class="btn" data-act="pttsv">Copier pour Excel</button>
         </div>
-        <p class="note">Une case par jour : heures relevées par la pointeuse. Prévu : ${S.params.h
-          .map((h, i) => [h, i])
-          .filter(([h]) => h)
-          .map(([h, i]) => `${DAYS_LONG[i]} ${fmtH(Number(h))} h`)
-          .join(
-            ", ",
-          )}${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). <b>Cliquez sur une case d'un agent</b> pour la mettre en CP, une deuxième fois en HM1, une troisième pour revenir à l'initial ; les heures manquantes d'un jour CP ou HM1 ne comptent pas en écart. <b>Facturation machine</b> : tapez les heures dans les cases (7,5 ou 7h30), Entrée ou les flèches passent à la ligne suivante. Après chaque dimanche, le total pointé de la semaine ; en fin de ligne, le mois pointé, le prévu des jours importés et l'écart.</p>
+        <p class="note">Une case par jour : heures relevées par la pointeuse. Prévu : horaire de l'équipe, rappelé à côté de son nom${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). <b>Cliquez sur une case d'un agent</b> pour la mettre en CP, une deuxième fois en HM1, une troisième pour revenir à l'initial ; les heures manquantes d'un jour CP ou HM1 ne comptent pas en écart. <b>Facturation machine</b> : tapez les heures dans les cases (7,5 ou 7h30), Entrée ou les flèches passent à la ligne suivante. Après chaque dimanche, le total pointé de la semaine ; en fin de ligne, le mois pointé, le prévu des jours importés et l'écart.</p>
         ${
           imported.length
             ? `<div class="ptdays" style="margin:6px 0 10px"><span class="muted" style="border:0;padding-left:0">Jours importés :</span>${imported.map((ds) => `<span>${fmtShort(ds)} <span class="muted">${count[ds]}</span>${S.canWrite ? `<button class="btn sm ghost" data-act="ptdel" data-ds="${ds}" title="Supprimer le pointage du ${fmtLong(ds)}" aria-label="Supprimer le pointage du ${fmtLong(ds)}">×</button>` : ""}</span>`).join("")}</div>
@@ -2822,7 +2820,8 @@
             })
             .join("");
           const p = S.params;
-          const order = [1, 2, 3, 4, 5, 6, 0];
+          const groups = teams();
+          if (!groups.length || list.some((a) => !a.service)) groups.push("");
           return `<div style="display:flex;flex-direction:column;gap:16px">
       <div class="panel">
         <h2>Agents <span class="muted" style="font-family:var(--f-body);font-size:14px;font-weight:500">${list.length}</span></h2>
@@ -2858,8 +2857,17 @@
       }
       <div class="panel">
         <h3>Heures prévues</h3>
-        <p class="note">Heures attendues chaque jour pour comparer avec la pointeuse. Personnel de jour en repos le week-end : samedi et dimanche à 0.</p>
-        <div class="addrow">${order.map((i) => `<label>${DAYS_LONG[i]}<input type="number" id="p-h-${i}" min="0" max="24" step="0.25" value="${esc(String(p.h[i] ?? 0))}" style="width:70px" ${ro}></label>`).join("")}
+        <p class="note">Heures attendues chaque jour pour comparer avec la pointeuse. Personnel de jour en repos le week-end : samedi et dimanche à 0. Saisie : 7,5 ou 7h30.</p>
+        <div class="tablewrap"><table class="list" style="width:auto">
+          <thead><tr><th>Équipe</th>${WEEK.map((i) => `<th>${DAYS_LONG[i]}</th>`).join("")}<th class="num">Semaine</th></tr></thead>
+          <tbody>${groups
+            .map((t, n) => {
+              const h = hoursOf(t);
+              return `<tr><td><b>${esc(t || "Sans équipe")}</b></td>${WEEK.map((i) => `<td><input type="text" inputmode="decimal" autocomplete="off" id="p-h-${n}-${i}" data-team="${esc(t)}" data-day="${i}" value="${fmtH(Number(h[i]) || 0)}" style="min-width:0;width:64px" ${ro} aria-label="${esc(t || "Sans équipe")}, ${DAYS_LONG[i]}"></td>`).join("")}<td class="num"><b>${fmtH(h.reduce((x, v) => x + (Number(v) || 0), 0))}</b></td></tr>`;
+            })
+            .join("")}</tbody>
+        </table></div>
+        <div>
           <label class="check"><input type="checkbox" id="p-feries" ${p.feries ? "checked" : ""} ${ro}> Jours fériés non travaillés</label>
         </div>
       </div>
@@ -3026,17 +3034,26 @@
             await S.store.set("agents/" + id, { ...rest, [k]: v });
             return;
           }
-          if (el.id === "p-feries" || /^p-h-\d$/.test(el.id)) {
+          if (el.id === "p-feries" || el.dataset?.day) {
             const p = clone(S.params);
             if (el.id === "p-feries") p.feries = el.checked;
             else {
-              const n = Number(String(el.value).replace(",", "."));
-              p.h[Number(el.id.slice(4))] =
-                Number.isFinite(n) && n >= 0 && n <= 24 ? n : 0;
+              const { team, day } = el.dataset;
+              const h = parseHours(el.value);
+              if (h === null) {
+                toast(
+                  "Heures non reconnues : entre 0 et 24, par exemple 7,5 ou 7h30",
+                );
+                el.value = fmtH(Number(hoursOf(team)[day]) || 0);
+                return;
+              }
+              const row = [...hoursOf(team)];
+              row[day] = h;
+              if (team) (p.eq ??= {})[team] = row;
+              else p.h = row;
             }
             S.params = p;
-            await S.store.set("config/params", p);
-            render();
+            await S.store.set("config/params", p); // redessine ensuite
           }
         });
 

@@ -24,8 +24,8 @@ L'enregistrement est automatique, sans compte ni verrou. Si un autre poste a mod
 - Matricule, nom, prénom, équipe (regroupement dans le tableau), ordre réglable par les flèches, « Parti » pour masquer un agent. Les matricules manquants ou en double sont signalés.
 - À l'import d'un pointage, deux fiches au même matricule sont départagées par le nom ; une fiche sans matricule est reconnue par son nom et reçoit le matricule de la pointeuse.
 - Import d'une liste depuis Excel : `matricule;nom;prénom;équipe`.
-- Heures prévues par jour de la semaine (par défaut 7 h du lundi au vendredi, 0 le week-end) et jours fériés non travaillés.
+- Heures prévues par jour de la semaine, une ligne par équipe (par défaut 7 h du lundi au vendredi, 0 le week-end) et jours fériés non travaillés.
 
 ## Format du fichier
 
-`{ application: "suivi-heures", format, revision, modifie_le, parametres: { h: [dim…sam], feries }, agents: { id: {mat, nom, prenom, service (équipe), ord, archive} }, mois: { "AAAA-MM": { pt: { agentId: { date: { h, t, k } } }, cd: { agentId: { date: code } }, mc: { "SITE|MACHINE": { date: heures } } } } }`
+`{ application: "suivi-heures", format, revision, modifie_le, parametres: { h: [dim…sam], feries, eq: { équipe: [dim…sam] } }, agents: { id: {mat, nom, prenom, service (équipe), ord, archive} }, mois: { "AAAA-MM": { pt: { agentId: { date: { h, t, k } } }, cd: { agentId: { date: code } }, mc: { "SITE|MACHINE": { date: heures } } } } }`
