@@ -1,4 +1,8 @@
 <title>Planning des équipes</title>
+<meta
+  name="claude:search"
+  content="Planning mensuel de quatre équipes postées en 12 h (jour 8h-20h, nuit 20h-8h, repos) suivant un cycle de rotation. On y pose congés, absences et remplacements, on compte les heures par semaine et on importe le pointage de la pointeuse. Grille colorée façon tableur, vue calendaire et matrice de polyvalence."
+/>
 <link
   rel="icon"
   type="image/svg+xml"
@@ -1221,6 +1225,61 @@
     font-weight: 700;
     font-size: 16px;
   }
+  /* Onglet Pointage : collage de l'export de la pointeuse. */
+  .ptpaste {
+    width: 100%;
+    min-height: 150px;
+    font-family: var(--f-mono);
+    font-size: 12px;
+    white-space: pre;
+    overflow-x: auto;
+    padding: 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--fg);
+  }
+  .ptgrid th,
+  .ptgrid td {
+    padding: 4px 5px;
+  }
+  .ptgrid td.num,
+  .ptgrid th.num {
+    text-align: center;
+  }
+  .ptgrid .we {
+    background: var(--weekend);
+  }
+  .ptgrid .wk {
+    background: var(--surface-2);
+    font-weight: 700;
+    border-left: 2px solid var(--line-strong);
+  }
+  .ptgrid .imp {
+    color: var(--accent);
+  }
+  .list td.ptdiff {
+    background: var(--mal-bg);
+    color: var(--mal-fg);
+    font-weight: 700;
+  }
+  .list td.ptnone {
+    color: var(--muted);
+  }
+  .ptdays {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ptdays span {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    padding: 2px 4px 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 13px;
+  }
   .filebar {
     display: flex;
     flex-wrap: wrap;
@@ -1552,6 +1611,15 @@
       class="tab"
       role="tab"
       data-act="tab"
+      data-tab="pointage"
+      aria-selected="false"
+    >
+      Pointage
+    </button>
+    <button
+      class="tab"
+      role="tab"
+      data-act="tab"
       data-tab="agents"
       aria-selected="false"
     >
@@ -1844,7 +1912,7 @@
     // Structure du fichier : { application, format, revision, modifie_le, modifie_par,
     // verrou: {par, session, depuis, actif} | null, cycle, agents: {id: agent}, mois: {"AAAA-MM": mois} }
     const FILE_FORMAT = 1;
-    const APP_VERSION = "19/11/2026 (i)";
+    const APP_VERSION = "31/12/2026 (j)";
     const LOCK_STALE_MS = 15 * 60 * 1000; // verrou abandonné après 15 min sans signe de vie
     const HEARTBEAT_MS = 4 * 60 * 1000;
     const POLL_MS = 30 * 1000;
@@ -2629,6 +2697,7 @@
       pop: null,
       delAsk: null,
       cycleDraft: null,
+      pt: { text: "", date: "", manual: false },
     };
 
     /* ---------- Calcul du planning ---------- */
@@ -2880,6 +2949,16 @@
             if (!Object.keys(mm.n[id]).length) delete mm.n[id];
           }
         },
+        pt(id, ds, v) {
+          const mm = m(ds);
+          mm.pt ??= {};
+          if (v) (mm.pt[id] ??= {})[ds] = v;
+          else if (mm.pt[id]) {
+            delete mm.pt[id][ds];
+            if (!Object.keys(mm.pt[id]).length) delete mm.pt[id];
+          }
+          if (!Object.keys(mm.pt).length) delete mm.pt;
+        },
         team(t, ds, v) {
           const mm = m(ds);
           mm.eq ??= {};
@@ -2936,6 +3015,97 @@
       const next = pa ? { ...rest, pa } : rest;
       t.put(id, ds, Object.keys(next).length ? next : null);
       t.commit();
+    }
+    /* ---------- Pointage : heures relevées par la pointeuse ---------- */
+    // mois.pt = { agentId: { date: { h: heures pointées, k: cause } } }
+    const ptOf = (id, ds) => S.months[ymOf(ds)]?.pt?.[id]?.[ds] || null;
+    // Matricule sans les zéros de tête : « 01532 » et « 1532 » désignent le même agent.
+    const matKey = (m) =>
+      String(m || "")
+        .replace(/\D/g, "")
+        .replace(/^0+/, "");
+    const pad2 = (n) => String(n).padStart(2, "0");
+    // Lit l'export de la pointeuse : la date d'en-tête (« Data 16 12 2026 »), puis une ligne
+    // par matricule ; les heures travaillées sont le nombre à virgule (« 12,00 »), sinon 0.
+    function parsePointage(txt) {
+      const lines = [];
+      let date = null;
+      for (const raw of String(txt || "").split(/\r?\n/)) {
+        const line = raw.replace(/\t/g, " ");
+        const dm = line.match(
+          /\bDat[ae]\s*:?\s+(\d{1,2})[\s/.-]+(\d{1,2})[\s/.-]+(\d{2,4})\b/i,
+        );
+        if (dm) {
+          let y = +dm[3];
+          if (y < 100) y += 2000;
+          const d = `${y}-${pad2(dm[2])}-${pad2(dm[1])}`;
+          if (+dm[2] >= 1 && +dm[2] <= 12 && +dm[1] >= 1 && +dm[1] <= 31)
+            date = d;
+          continue;
+        }
+        const m = line.match(/^\s*(\d{3,7})\s+(\S.*)$/);
+        if (!m) continue;
+        const rest = m[2];
+        const name = rest
+          .slice(0, 12)
+          .replace(/\s+\d.*$/, "")
+          .trim();
+        const hm = rest.match(/(?:^|\s)(\d{1,2}[,.]\d{1,2})(?=\s|$)/);
+        const cm = rest.slice(12).match(/(?:^|\s)([A-Z]{2,5})(?=\s|$)/);
+        lines.push({
+          mat: m[1],
+          name,
+          h: hm
+            ? Math.round(parseFloat(hm[1].replace(",", ".")) * 100) / 100
+            : 0,
+          k: cm ? cm[1] : "",
+          date,
+        });
+      }
+      return lines;
+    }
+    // Rapproche les lignes collées des fiches agents, à la date retenue.
+    function ptAnalyse() {
+      const st = S.pt;
+      const lines = parsePointage(st.text);
+      const found = [...new Set(lines.map((l) => l.date).filter(Boolean))];
+      if (!st.manual) st.date = found[0] || st.date || "";
+      const byMat = new Map();
+      for (const a of S.agents) {
+        const k = matKey(a.mat);
+        if (k && !byMat.has(k)) byMat.set(k, a);
+      }
+      const rows = lines.map((l) => {
+        const ds = st.manual || !l.date ? st.date : l.date;
+        const a = byMat.get(matKey(l.mat)) || null;
+        return { ...l, ds, a, plan: a && ds ? workedOn(a, ds) : null };
+      });
+      return { rows, found };
+    }
+    async function ptImport() {
+      const { rows } = ptAnalyse();
+      const ok = rows.filter(
+        (r) => r.a && /^\d{4}-\d\d-\d\d$/.test(r.ds || ""),
+      );
+      if (!ok.length) return toast("Aucune ligne à importer");
+      await ensureMonths([...new Set(ok.map((r) => ymOf(r.ds)))]);
+      const t = tx();
+      for (const r of ok)
+        t.pt(r.a.id, r.ds, r.k ? { h: r.h, k: r.k } : { h: r.h });
+      const days = [...new Set(ok.map((r) => r.ds))];
+      S.pt = { text: "", date: "", manual: false };
+      t.commit();
+      toast(
+        `${ok.length} agent${ok.length > 1 ? "s" : ""} importé${ok.length > 1 ? "s" : ""} pour le ${days.map(fmtLong).join(", ")}`,
+      );
+    }
+    async function ptDeleteDay(ds) {
+      await ensureMonths([ymOf(ds)]);
+      const t = tx();
+      for (const id of Object.keys(S.months[ymOf(ds)]?.pt || {}))
+        t.pt(id, ds, null);
+      t.commit();
+      toast(`Pointage du ${fmtLong(ds)} supprimé`);
     }
     async function setShift(id, ds, code) {
       const t = tx();
@@ -3450,7 +3620,9 @@
                 ? viewPoly()
                 : S.tab === "cal"
                   ? viewCal()
-                  : `<div style="display:flex;flex-direction:column;gap:16px">${viewCycle()}${viewNextCycle()}</div>`;
+                  : S.tab === "pointage"
+                    ? viewPointage()
+                    : `<div style="display:flex;flex-direction:column;gap:16px">${viewCycle()}${viewNextCycle()}</div>`;
       if (scroll && $(".gridwrap")) {
         $(".gridwrap").scrollLeft = scroll.l;
         $(".gridwrap").scrollTop = scroll.t;
@@ -3770,6 +3942,151 @@
   </div>`;
     }
 
+    // Aperçu de l'export collé, avant import.
+    function ptPreview() {
+      const st = S.pt;
+      if (!st.text.trim())
+        return `<p class="note">Collez ci-dessus l'export de la pointeuse (en-tête compris, pour la date). L'aperçu s'affiche ici avant l'import.</p>`;
+      const { rows, found } = ptAnalyse();
+      if (!rows.length)
+        return `<p class="note" style="color:var(--bad)">Aucune ligne de matricule reconnue dans le texte collé.</p>`;
+      const ok = rows.filter((r) => r.a);
+      const unk = rows.filter((r) => !r.a);
+      const dateOk = rows.every((r) => /^\d{4}-\d\d-\d\d$/.test(r.ds || ""));
+      const diff = ok.filter((r) => r.plan !== null && r.plan !== r.h).length;
+      const already = ok.filter((r) => dateOk && ptOf(r.a.id, r.ds)).length;
+      const body = rows
+        .map((r) => {
+          const d = r.a && r.plan !== null && r.plan !== r.h;
+          return `<tr><td class="mono">${esc(r.mat)}</td><td>${esc(r.name)}</td><td>${r.a ? `${esc(fullName(r.a))} <span class="muted">· ${esc(groupShort(eqOn(r.a, r.ds || todayStr())))}</span>` : `<span style="color:var(--bad)">Matricule inconnu dans l'application</span>`}</td><td>${r.ds ? fmtShort(r.ds) : "—"}</td><td class="num">${r.plan === null ? "" : fmtH(r.plan)}</td><td class="num${d ? " ptdiff" : ""}"><b>${fmtH(r.h)}</b></td><td>${esc(r.k)}</td></tr>`;
+        })
+        .join("");
+      return `<div class="filebar" style="margin:4px 0 8px">
+        <p class="note" style="margin:0"><b>${rows.length}</b> ligne${rows.length > 1 ? "s" : ""} lue${rows.length > 1 ? "s" : ""} · <b>${ok.length}</b> agent${ok.length > 1 ? "s" : ""} reconnu${ok.length > 1 ? "s" : ""}${unk.length ? ` · <span style="color:var(--bad)">${unk.length} matricule${unk.length > 1 ? "s" : ""} inconnu${unk.length > 1 ? "s" : ""} (ignoré${unk.length > 1 ? "s" : ""})</span>` : ""}${diff ? ` · <span style="color:var(--mal-fg)">${diff} écart${diff > 1 ? "s" : ""} avec le planning</span>` : ""}${already ? ` · ${already} déjà importé${already > 1 ? "s" : ""} (sera remplacé)` : ""}${found.length > 1 ? ` · ${found.length} dates d'en-tête` : ""}</p>
+        ${S.canWrite ? `<button class="btn primary" data-act="ptimport" ${ok.length && dateOk ? "" : "disabled"}>Importer ${ok.length} agent${ok.length > 1 ? "s" : ""}</button>` : ""}
+      </div>
+      ${dateOk ? "" : `<p class="note" style="color:var(--bad)">Date introuvable dans l'en-tête : indiquez-la ci-dessus.</p>`}
+      <div class="tablewrap"><table class="list">
+        <thead><tr><th>Matr.</th><th>Nom (pointeuse)</th><th>Agent</th><th>Date</th><th class="num">Prévu planning</th><th class="num">Pointé</th><th>Cause</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>`;
+    }
+    function viewPointage() {
+      const days = monthDays(S.ym);
+      const agents = sortedAgents();
+      if (!agents.length) return emptyAgents();
+      const st = S.pt;
+      if (st.text.trim()) ptAnalyse(); // fixe la date lue dans l'en-tête
+      const ro = S.canWrite ? "" : "disabled";
+      // Jours du mois déjà importés, avec le nombre d'agents pointés.
+      const pt = S.months[S.ym]?.pt || {};
+      const count = {};
+      for (const id in pt)
+        for (const ds in pt[id]) count[ds] = (count[ds] || 0) + 1;
+      const imported = Object.keys(count).sort();
+      // Tableau du mois : jours, puis total de chaque semaine calendaire après le dimanche.
+      const cols = [];
+      for (const ds of days) {
+        cols.push({ ds });
+        if (dow(ds) === 0 || ds === days[days.length - 1])
+          cols.push({ wk: mondayOf(ds) });
+      }
+      const weekDays = (w) =>
+        Array.from({ length: 7 }, (_, i) => addDays(w, i));
+      const lastTeam = (a) => {
+        const act = days.filter((ds) => activeOn(a, ds));
+        return act.length ? eqOn(a, act[act.length - 1]) : null;
+      };
+      const tsv = [
+        "Matricule\tNom\tPrénom\tÉquipe\t" +
+          cols
+            .map((c) => (c.ds ? fmtShort(c.ds) : `S${isoWeek(c.wk)}`))
+            .join("\t") +
+          "\tMois",
+      ];
+      let rows = "";
+      for (const t of GROUPS) {
+        const list = agents.filter((a) => lastTeam(a) === t);
+        if (!list.length) continue;
+        rows += `<tr class="grp"><td colspan="${cols.length + 3}">${groupName(t)}</td></tr>`;
+        for (const a of list) {
+          let tot = 0;
+          const cells = cols.map((c) => {
+            if (c.wk) {
+              const wd = weekDays(c.wk).filter((d) => ptOf(a.id, d));
+              const h = wd.reduce((x, d) => x + ptOf(a.id, d).h, 0);
+              const plan = wd.reduce((x, d) => x + workedOn(a, d), 0);
+              return {
+                v: wd.length ? fmtH(h) : "",
+                html: `<td class="num wk${wd.length && h !== plan ? " ptdiff" : ""}" title="Semaine ${isoWeek(c.wk)} (${fmtShort(c.wk)} – ${fmtShort(addDays(c.wk, 6))}) : ${wd.length} jour${wd.length > 1 ? "s" : ""} pointé${wd.length > 1 ? "s" : ""}, ${fmtH(h)} h pointées pour ${fmtH(plan)} h prévues">${wd.length ? fmtH(h) : ""}</td>`,
+              };
+            }
+            const p = ptOf(a.id, c.ds);
+            const we = dow(c.ds) === 0 || dow(c.ds) === 6 ? " we" : "";
+            if (!p) {
+              const plan = activeOn(a, c.ds) ? workedOn(a, c.ds) : 0;
+              return {
+                v: "",
+                html: `<td class="num ptnone${we}" title="${fmtLong(c.ds)} : pas encore pointé${plan ? ` (prévu ${fmtH(plan)} h)` : ""}">${count[c.ds] && plan ? "?" : ""}</td>`,
+              };
+            }
+            tot += p.h;
+            const plan = workedOn(a, c.ds);
+            return {
+              v: fmtH(p.h),
+              html: `<td class="num${we}${p.h !== plan ? " ptdiff" : ""}" title="${fmtLong(c.ds)} : ${fmtH(p.h)} h pointées, ${fmtH(plan)} h prévues au planning${p.k ? ` · cause ${esc(p.k)}` : ""}">${p.h ? fmtH(p.h) : "0"}</td>`,
+            };
+          });
+          rows += `<tr><td class="mono">${esc(a.mat || "—")}</td><td>${esc(fullName(a))}</td>${cells.map((c) => c.html).join("")}<td class="num"><b>${imported.length ? fmtH(tot) : ""}</b></td></tr>`;
+          tsv.push(
+            [
+              a.mat || "",
+              a.nom || "",
+              a.prenom || "",
+              a.eq,
+              ...cells.map((c) => c.v),
+              fmtH(tot),
+            ].join("\t"),
+          );
+        }
+      }
+      S.ptTsv = tsv.join("\n");
+      const head = cols
+        .map((c) =>
+          c.wk
+            ? `<th class="num wk">S${isoWeek(c.wk)}</th>`
+            : `<th class="num${dow(c.ds) === 0 || dow(c.ds) === 6 ? " we" : ""}${count[c.ds] ? " imp" : ""}" title="${fmtLong(c.ds)}${count[c.ds] ? ` : ${count[c.ds]} agents pointés` : " : pas encore importé"}">${DOW[dow(c.ds)]}<br>${Number(c.ds.slice(8))}${count[c.ds] ? "<br>✓" : ""}</th>`,
+        )
+        .join("");
+      return `<div style="display:flex;flex-direction:column;gap:16px">
+      <div class="panel">
+        <h2>Importer un pointage</h2>
+        <p class="note">Copiez l'export journalier de la pointeuse puis collez-le ici (Ctrl+V). La date est lue dans l'en-tête (« Data 16 12 2026 »), chaque ligne est rattachée à l'agent par son matricule (les zéros de tête sont ignorés) et les heures travaillées sont la colonne « Heur Trav » (« 12,00 ») ; une ligne sans heures compte 0 h. Le planning n'est pas modifié : les heures pointées sont enregistrées à part et comparées aux heures prévues.</p>
+        <textarea id="pt-text" class="ptpaste" spellcheck="false" placeholder="Collez ici l'export de la pointeuse…" ${ro}>${esc(st.text)}</textarea>
+        <div class="addrow" style="margin-top:8px">
+          <label>Date du pointage<input type="date" id="pt-date" value="${esc(st.date)}" ${ro}></label>
+          ${st.text ? `<button class="btn sm" data-act="ptclear">Effacer le texte</button>` : ""}
+        </div>
+        <div id="pt-preview">${ptPreview()}</div>
+      </div>
+      <div class="panel">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+          <h2>Heures pointées</h2>
+          <button class="btn" data-act="pttsv">Copier pour Excel</button>
+        </div>
+        <p class="note">Une case par jour : heures relevées par la pointeuse. En rouge : écart avec les heures prévues au planning (survolez une case pour voir le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Après chaque dimanche, le total pointé de la semaine calendaire.</p>
+        ${
+          imported.length
+            ? `<div class="ptdays" style="margin:6px 0 10px"><span class="muted" style="border:0;padding-left:0">Jours importés :</span>${imported.map((ds) => `<span>${fmtShort(ds)} <span class="muted">${count[ds]}</span>${S.canWrite ? `<button class="btn sm ghost" data-act="ptdel" data-ds="${ds}" title="Supprimer le pointage du ${fmtLong(ds)}" aria-label="Supprimer le pointage du ${fmtLong(ds)}">×</button>` : ""}</span>`).join("")}</div>`
+            : `<p class="note">Aucun pointage importé pour ce mois.</p>`
+        }
+        <div class="tablewrap"><table class="list ptgrid">
+          <thead><tr><th>Matr.</th><th>Agent</th>${head}<th class="num">Mois</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>
+      </div>
+    </div>`;
+    }
     // Fin de contrat : la date n'est enregistrée qu'au clic sur « Valider »
     // (un champ date change de valeur à chaque chiffre tapé).
     const finField = (a, ro, k = "fin") =>
@@ -4634,6 +4951,29 @@
         }
         return;
       }
+      if (act === "ptimport") {
+        await ptImport();
+        return;
+      }
+      if (act === "ptclear") {
+        S.pt = { text: "", date: "", manual: false };
+        render();
+        return;
+      }
+      if (act === "ptdel") {
+        if (confirm(`Supprimer le pointage du ${fmtLong(b.dataset.ds)} ?`))
+          await ptDeleteDay(b.dataset.ds);
+        return;
+      }
+      if (act === "pttsv") {
+        try {
+          await navigator.clipboard.writeText(S.ptTsv);
+          toast("Tableau copié : collez-le dans Excel");
+        } catch {
+          toast("Copie impossible dans ce navigateur");
+        }
+        return;
+      }
       if (act === "copytsv") {
         try {
           await navigator.clipboard.writeText(S.hoursTsv);
@@ -4980,6 +5320,34 @@
         ev.preventDefault();
         ev.target.parentElement.querySelector('[data-act="finsave"]').click();
       }
+    });
+    // Pointage : l'aperçu se met à jour sans redessiner la zone de collage.
+    function ptRefresh() {
+      const box = document.getElementById("pt-preview");
+      if (box) box.innerHTML = ptPreview();
+      const di = document.getElementById("pt-date");
+      if (di && !S.pt.manual) di.value = S.pt.date;
+    }
+    document.addEventListener("input", (ev) => {
+      if (ev.target.id === "pt-text") {
+        const had = !!S.pt.text;
+        S.pt.text = ev.target.value;
+        if (!S.pt.text.trim())
+          S.pt = { text: S.pt.text, date: "", manual: false };
+        if (had !== !!S.pt.text) render();
+        else ptRefresh();
+        const ds = S.pt.date;
+        if (/^\d{4}-\d\d-\d\d$/.test(ds) && !(ymOf(ds) in S.months))
+          ensureMonths([ymOf(ds)]).then(ptRefresh);
+      }
+    });
+    document.addEventListener("change", (ev) => {
+      if (ev.target.id !== "pt-date") return;
+      S.pt.date = ev.target.value;
+      S.pt.manual = !!ev.target.value;
+      ptRefresh();
+      if (S.pt.date && !(ymOf(S.pt.date) in S.months))
+        ensureMonths([ymOf(S.pt.date)]).then(ptRefresh);
     });
     document.addEventListener("input", (ev) => {
       if (ev.target.id !== "cand-q" || !S.drawer) return;
