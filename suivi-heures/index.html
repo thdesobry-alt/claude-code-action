@@ -178,7 +178,7 @@
         line-height: 1.4;
       }
       .app {
-        max-width: 1600px;
+        max-width: 1800px;
         margin: 0 auto;
         padding-inline: 16px;
         padding-block: 16px 48px;
@@ -1261,6 +1261,47 @@
         font-weight: 700;
         border-left: 2px solid var(--line-strong);
       }
+      .ptgrid tr > :nth-child(2) {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: var(--surface);
+      }
+      .ptgrid td[data-act="code"] {
+        cursor: pointer;
+        user-select: none;
+      }
+      .ptgrid td[data-act="code"]:hover {
+        box-shadow: inset 0 0 0 2px var(--accent);
+      }
+      .ptgrid td.code {
+        display: table-cell;
+        border-radius: 0;
+        font-size: 11px;
+      }
+      .ptgrid .c-HM1 {
+        background: var(--rtt-bg);
+        color: var(--rtt-fg);
+      }
+      .ptgrid tr.site td {
+        font-weight: 700;
+        background: var(--accent-soft);
+      }
+      .ptgrid tr.grp td.num {
+        font-size: 13px;
+      }
+      .ptgrid td.mcell {
+        padding: 1px;
+      }
+      .ptgrid .mcell input {
+        width: 100%;
+        min-width: 30px;
+        padding: 3px 0;
+        text-align: center;
+        font-family: var(--f-mono);
+        border-color: var(--line);
+        border-radius: 3px;
+      }
       .ptgrid .imp {
         color: var(--accent);
       }
@@ -1746,7 +1787,7 @@
         /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
         // { application, format, revision, modifie_le, parametres, agents: {id: agent}, mois: {"AAAA-MM": mois} }
         // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
-        const APP_VERSION = "31/12/2026 (b)";
+        const APP_VERSION = "31/12/2026 (c)";
         const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
         const PICK = {
@@ -2218,6 +2259,38 @@
               (x.mat || "").localeCompare(y.mat || ""),
           );
 
+        /* ---------- Codes posés d'un clic et facturation machine ---------- */
+        // mois.cd = { agentId: { date: "CP" | "HM1" } } : un clic passe au code suivant, puis à rien.
+        const CODES = ["CP", "HM1"];
+        const codeOf = (id, ds) => S.months[ymOf(ds)]?.cd?.[id]?.[ds] || "";
+        // Prévu du jour : un code justifie les heures manquantes, pas les heures en trop.
+        const planOf = (a, ds, h) =>
+          codeOf(a.id, ds) ? Math.min(planned(a, ds), h) : planned(a, ds);
+        // mois.mc = { "SITE|MACHINE": { date: heures } }
+        const SITES = ["ITON", "SAMMT", "ALPA"];
+        const MACHINES = [
+          "CMZ",
+          "SAFOP",
+          "INNSE",
+          "WDM426",
+          "VISIO42",
+          "ATOMAT 1",
+          "ATOMAT 2",
+        ];
+        const mcOf = (k, ds) => S.months[ymOf(ds)]?.mc?.[k]?.[ds] || 0;
+        // Heures saisies : « 7,5 », « 7.5 », « 7h30 » ou « 7:30 ». Vide = 0, null si illisible.
+        function parseHours(t) {
+          t = t.trim().toLowerCase().replace(/\s/g, "");
+          if (!t) return 0;
+          const hm = t.match(/^(\d{1,2})[h:]([0-5]?\d)?$/);
+          const h = hm
+            ? Number(hm[1]) + Number(hm[2] || 0) / 60
+            : /^\d*[.,]?\d+$|^\d+[.,]$/.test(t)
+              ? Number(t.replace(",", "."))
+              : NaN;
+          return h >= 0 && h <= 24 ? Math.round(h * 1e4) / 1e4 : null;
+        }
+
         /* ---------- Pointage : heures relevées par la pointeuse ---------- */
         // mois.pt = { agentId: { date: { h: heures décimales, t: valeur brute « 7,30 », k: cause } } }
         const ptOf = (id, ds) => S.months[ymOf(ds)]?.pt?.[id]?.[ds] || null;
@@ -2308,7 +2381,7 @@
               a,
               dup,
               fill,
-              plan: a && ds ? planned(a, ds) : null,
+              plan: a && ds ? planOf(a, ds, l.h) : null,
             };
           });
           return { rows, found };
@@ -2319,23 +2392,23 @@
             if (!(ym in S.months))
               S.months[ym] = clone(await S.store.get("mois/" + ym)) || null;
         }
-        function writePt(changes) {
+        // Modifie une rubrique des mois (pt, cd ou mc) : liste de [clé, date, valeur ou null].
+        function writeMonth(part, changes) {
           const work = {};
           for (const [id, ds, v] of changes) {
             const ym = ymOf(ds);
             const mm = (work[ym] ??= clone(S.months[ym] || {}));
-            mm.pt ??= {};
-            if (v) (mm.pt[id] ??= {})[ds] = v;
-            else if (mm.pt[id]) {
-              delete mm.pt[id][ds];
-              if (!Object.keys(mm.pt[id]).length) delete mm.pt[id];
+            const o = (mm[part] ??= {});
+            if (v) (o[id] ??= {})[ds] = v;
+            else if (o[id]) {
+              delete o[id][ds];
+              if (!Object.keys(o[id]).length) delete o[id];
             }
           }
           for (const ym in work) {
             S.months[ym] = work[ym];
-            S.store.set("mois/" + ym, work[ym]);
+            S.store.set("mois/" + ym, work[ym]); // redessine ensuite, une fois le focus déplacé
           }
-          render();
         }
         async function ptImport() {
           const { rows } = ptAnalyse();
@@ -2351,7 +2424,8 @@
               const { id, ...rest } = r.a;
               await S.store.set("agents/" + id, { ...rest, mat: r.mat });
             }
-          writePt(
+          writeMonth(
+            "pt",
             ok.map((r) => [
               r.a.id,
               r.ds,
@@ -2364,7 +2438,8 @@
         }
         async function ptDeleteDay(ds) {
           await ensureMonths([ymOf(ds)]);
-          writePt(
+          writeMonth(
+            "pt",
             Object.keys(S.months[ymOf(ds)]?.pt || {}).map((id) => [
               id,
               ds,
@@ -2397,7 +2472,27 @@
         }
 
         /* ---------- Affichage ---------- */
+        // Pendant un appui de souris, le rendu attend : sinon la case cliquée serait remplacée
+        // avant le relâchement et le clic perdu.
+        let pressed = false,
+          waiting = false,
+          drawing = false;
+        document.addEventListener("pointerdown", () => (pressed = true), true);
+        for (const t of ["pointerup", "pointercancel", "dragend", "blur"])
+          window.addEventListener(
+            t,
+            () => {
+              pressed = false;
+              if (waiting) setTimeout(render, 0);
+            },
+            t !== "blur",
+          );
         function render() {
+          if (pressed) {
+            waiting = true;
+            return;
+          }
+          waiting = false;
           const [y, m] = S.ym.split("-").map(Number);
           $("#mlabel").textContent = `${MONTHS[m - 1]} ${y}`;
           document
@@ -2411,7 +2506,10 @@
               .filter(Boolean)
               .join(" ")}`;
           const v = $("#view");
-          const fid = document.activeElement && document.activeElement.id;
+          const act = document.activeElement;
+          const fid = act && act.id;
+          const typed = act && act.dataset.mc ? act.value : null;
+          const left = $(".gridscroll")?.scrollLeft || 0;
           for (const el of [$(".monthnav"), $(".tabs"), $("#rot")])
             el.hidden = !S.store;
           if (!S.store) {
@@ -2422,12 +2520,18 @@
             v.innerHTML = `<div class="panel"><p class="muted">Chargement…</p></div>`;
             return;
           }
+          drawing = true;
           v.innerHTML = S.tab === "agents" ? viewAgents() : viewPointage();
+          drawing = false;
           if (fid) {
             const el = document.getElementById(fid);
-            if (el && el !== document.activeElement)
+            if (el && el !== document.activeElement) {
               el.focus({ preventScroll: true });
+              if (typed !== null && el.value !== typed) el.value = typed;
+              else if (typed !== null) el.select();
+            }
           }
+          if ($(".gridscroll")) $(".gridscroll").scrollLeft = left;
         }
 
         function ptPreview() {
@@ -2490,7 +2594,8 @@
             Array.from({ length: 7 }, (_, i) => addDays(w, i));
           const s = (n) => (n > 1 ? "s" : "");
           const agents = sortedAgents().filter(
-            (a) => !a.archive || days.some((d) => ptOf(a.id, d)),
+            (a) =>
+              !a.archive || days.some((d) => ptOf(a.id, d) || codeOf(a.id, d)),
           );
           const tsv = [
             "Matricule\tNom\tPrénom\tÉquipe\t" +
@@ -2512,7 +2617,10 @@
               if (c.wk) {
                 const wd = weekDays(c.wk).filter((d) => ptOf(a.id, d));
                 const h = wd.reduce((x, d) => x + ptOf(a.id, d).h, 0);
-                const plan = wd.reduce((x, d) => x + planned(a, d), 0);
+                const plan = wd.reduce(
+                  (x, d) => x + planOf(a, d, ptOf(a.id, d).h),
+                  0,
+                );
                 return {
                   v: wd.length ? fmtH(h) : "",
                   html: `<td class="num wk${wd.length && !sameH(h, plan) ? " ptdiff" : ""}" title="Semaine ${isoWeek(c.wk)} (${fmtShort(c.wk)} – ${fmtShort(addDays(c.wk, 6))}) : ${wd.length} jour${s(wd.length)} pointé${s(wd.length)}, ${fmtH(h)} h pointées pour ${fmtH(plan)} h prévues">${wd.length ? fmtH(h) : ""}</td>`,
@@ -2521,21 +2629,36 @@
               const p = ptOf(a.id, c.ds);
               const fe = ferie(c.ds);
               const we = isWe(c.ds) || fe ? " we" : "";
-              const plan = planned(a, c.ds);
+              const code = codeOf(a.id, c.ds);
+              const plan = planOf(a, c.ds, p ? p.h : 0);
+              const click = S.canWrite
+                ? ` data-act="code" data-id="${a.id}" data-ds="${c.ds}"`
+                : "";
+              if (code) {
+                if (p) {
+                  tot += p.h;
+                  totPlan += plan;
+                }
+                const txt = code + (p && p.h ? ` ${fmtH(p.h)}` : "");
+                return {
+                  v: txt,
+                  html: `<td class="num code c-${code}"${click} title="${fmtLong(c.ds)} : ${code}${p ? `, ${fmtH(p.h)} h pointées` : ""}">${txt}</td>`,
+                };
+              }
               if (!p)
                 return {
                   v: "",
-                  html: `<td class="num ptnone${we}" title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : pas encore pointé${plan ? ` (prévu ${fmtH(plan)} h)` : ""}">${count[c.ds] && plan ? "?" : ""}</td>`,
+                  html: `<td class="num ptnone${we}"${click} title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : pas encore pointé${plan ? ` (prévu ${fmtH(plan)} h)` : ""}">${count[c.ds] && plan ? "?" : ""}</td>`,
                 };
               tot += p.h;
               totPlan += plan;
               return {
                 v: fmtH(p.h),
-                html: `<td class="num${we}${!sameH(p.h, plan) ? " ptdiff" : ""}" title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : ${fmtH(p.h)} h pointées (${fmtHM(p.t)}), ${fmtH(plan)} h prévues${p.k ? ` · cause ${esc(p.k)}` : ""}">${p.h ? fmtH(p.h) : "0"}</td>`,
+                html: `<td class="num${we}${!sameH(p.h, plan) ? " ptdiff" : ""}"${click} title="${fmtLong(c.ds)}${fe ? ` (${esc(fe)})` : ""} : ${fmtH(p.h)} h pointées (${fmtHM(p.t)}), ${fmtH(plan)} h prévues${p.k ? ` · cause ${esc(p.k)}` : ""}">${p.h ? fmtH(p.h) : "0"}</td>`,
               };
             });
             const ec = tot - totPlan;
-            const has = cells.some((c) => c.v !== "");
+            const has = days.some((d) => ptOf(a.id, d));
             rows += `<tr><td class="mono">${esc(a.mat || "—")}</td><td>${esc(fullName(a))}</td>${cells.map((c) => c.html).join("")}<td class="num"><b>${has ? fmtH(tot) : ""}</b></td><td class="num">${has ? fmtH(totPlan) : ""}</td><td class="num${has && !sameH(ec, 0) ? " ptdiff" : ""}">${has ? (ec > 0 ? "+" : "") + fmtH(ec) : ""}</td></tr>`;
             tsv.push(
               [
@@ -2550,6 +2673,51 @@
               ].join("\t"),
             );
           }
+          // Facturation machine : une ligne par machine, total du site sur la ligne du site.
+          const mcVal = (keys, c) =>
+            (c.ds ? [c.ds] : weekDays(c.wk)).reduce(
+              (x, d) => x + keys.reduce((t, k) => t + mcOf(k, d), 0),
+              0,
+            );
+          const mcMonth = (keys) =>
+            days.reduce((x, ds) => x + mcVal(keys, { ds }), 0);
+          const show = (h) => (h ? fmtH(h) : "");
+          const mcRow = (cls, label, keys, cell) => {
+            const tot = show(mcMonth(keys));
+            tsv.push(
+              [
+                "",
+                label,
+                "",
+                "FACTURATION MACHINE",
+                ...cols.map((c) => show(mcVal(keys, c))),
+                tot,
+                "",
+                "",
+              ].join("\t"),
+            );
+            return `<tr class="${cls}"><td></td><td>${esc(label)}</td>${cols.map(cell).join("")}<td class="num"><b>${tot}</b></td><td></td><td></td></tr>`;
+          };
+          const total = (keys) => (c) =>
+            `<td class="num${c.wk ? " wk" : ""}">${show(mcVal(keys, c))}</td>`;
+          const siteKeys = (site) => MACHINES.map((m) => `${site}|${m}`);
+          rows += mcRow(
+            "grp",
+            "FACTURATION MACHINE",
+            SITES.flatMap(siteKeys),
+            total(SITES.flatMap(siteKeys)),
+          );
+          SITES.forEach((site, i) => {
+            rows += mcRow("site", site, siteKeys(site), total(siteKeys(site)));
+            MACHINES.forEach((m, j) => {
+              const k = `${site}|${m}`;
+              rows += mcRow("mc", m, [k], (c) =>
+                c.wk
+                  ? total([k])(c)
+                  : `<td class="mcell${isWe(c.ds) || ferie(c.ds) ? " we" : ""}"><input type="text" inputmode="decimal" autocomplete="off" id="mc-${i * MACHINES.length + j}-${c.ds}" data-mc="${k}" data-ds="${c.ds}" value="${show(mcOf(k, c.ds))}" ${ro} aria-label="${site} ${m}, ${fmtLong(c.ds)}" title="${site} · ${m} · ${fmtLong(c.ds)}"></td>`,
+              );
+            });
+          });
           S.ptTsv = tsv.join("\n");
           const head = cols
             .map((c) => {
@@ -2581,21 +2749,17 @@
           .map(([h, i]) => `${DAYS_LONG[i]} ${fmtH(Number(h))} h`)
           .join(
             ", ",
-          )}${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). Après chaque dimanche, le total pointé de la semaine ; en fin de ligne, le mois pointé, le prévu des jours importés et l'écart.</p>
+          )}${S.params.feries ? ", jours fériés non travaillés" : ""} (réglable dans l'onglet Agents). En rouge : écart avec les heures prévues (survolez une case pour le détail). « ? » : jour importé où l'agent devait travailler mais n'apparaît pas dans l'export. Gris : week-end ou jour férié (F). <b>Cliquez sur une case d'un agent</b> pour la mettre en CP, une deuxième fois en HM1, une troisième pour revenir à l'initial ; les heures manquantes d'un jour CP ou HM1 ne comptent pas en écart. <b>Facturation machine</b> : tapez les heures dans les cases (7,5 ou 7h30), Entrée ou les flèches passent à la ligne suivante. Après chaque dimanche, le total pointé de la semaine ; en fin de ligne, le mois pointé, le prévu des jours importés et l'écart.</p>
         ${
           imported.length
             ? `<div class="ptdays" style="margin:6px 0 10px"><span class="muted" style="border:0;padding-left:0">Jours importés :</span>${imported.map((ds) => `<span>${fmtShort(ds)} <span class="muted">${count[ds]}</span>${S.canWrite ? `<button class="btn sm ghost" data-act="ptdel" data-ds="${ds}" title="Supprimer le pointage du ${fmtLong(ds)}" aria-label="Supprimer le pointage du ${fmtLong(ds)}">×</button>` : ""}</span>`).join("")}</div>
             ${delAsk ? `<p class="confirm">Supprimer le pointage du ${fmtLong(delAsk)} ?<button class="btn sm danger" data-act="ptdelyes">Oui, supprimer</button><button class="btn sm" data-act="ptdelno">Non</button></p>` : ""}`
             : `<p class="note">Aucun pointage importé pour ce mois.</p>`
         }
-        ${
-          agents.length
-            ? `<div class="tablewrap"><table class="list ptgrid">
+        ${`${agents.length ? "" : `<p class="note">Aucun agent : ajoutez-les dans l'onglet Agents, ou collez un pointage puis « Créer les fiches agent ».</p>`}<div class="tablewrap gridscroll"><table class="list ptgrid">
           <thead><tr><th>Matr.</th><th>Agent</th>${head}<th class="num">Pointé</th><th class="num">Prévu</th><th class="num">Écart</th></tr></thead>
           <tbody>${rows}</tbody>
-        </table></div>`
-            : `<p class="note">Aucun agent : ajoutez-les dans l'onglet Agents, ou collez un pointage puis « Créer les fiches agent ».</p>`
-        }
+        </table></div>`}
       </div>
     </div>`;
         }
@@ -2731,7 +2895,11 @@
           if (!b) return;
           const act = b.dataset.act;
           if (/^db/.test(act)) await dbAction(act);
-          else if (act === "tab") {
+          else if (act === "code") {
+            const { id, ds } = b.dataset;
+            const next = CODES[CODES.indexOf(codeOf(id, ds)) + 1] || null;
+            writeMonth("cd", [[id, ds, next]]);
+          } else if (act === "tab") {
             S.tab = b.dataset.tab;
             uiSet({ tab: S.tab });
             render();
@@ -2850,6 +3018,37 @@
             await S.store.set("config/params", p);
             render();
           }
+        });
+
+        // Facturation machine : Entrée et flèches haut/bas changent de ligne, le même jour.
+        document.addEventListener("keydown", (ev) => {
+          const el = ev.target;
+          const step = { Enter: 1, ArrowDown: 1, ArrowUp: -1 }[ev.key];
+          if (!step || !el.dataset || !el.dataset.mc) return;
+          ev.preventDefault();
+          const [, n, day] = el.id.match(/^mc-(\d+)-(.+)$/);
+          const to = document.getElementById(`mc-${Number(n) + step}-${day}`);
+          if (to) to.focus();
+          else el.blur();
+        });
+        // Enregistre en quittant la case (« change » ne part pas si le tableau s'est redessiné entre-temps).
+        document.addEventListener("focusout", (ev) => {
+          const el = ev.target;
+          if (drawing || !el.dataset || !el.dataset.mc) return;
+          const { mc, ds } = el.dataset;
+          const h = parseHours(el.value);
+          if (h === null) {
+            toast(
+              "Heures non reconnues : entre 0 et 24, par exemple 7,5 ou 7h30",
+            );
+            el.value = mcOf(mc, ds) ? fmtH(mcOf(mc, ds)) : "";
+            return;
+          }
+          el.value = h ? fmtH(h) : "";
+          if (h !== mcOf(mc, ds)) writeMonth("mc", [[mc, ds, h]]);
+        });
+        document.addEventListener("focusin", (ev) => {
+          if (ev.target.dataset && ev.target.dataset.mc) ev.target.select();
         });
 
         /* ---------- Abonnements ---------- */

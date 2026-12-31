@@ -15,6 +15,8 @@ L'enregistrement est automatique, sans compte ni verrou. Si un autre poste a mod
 - Aperçu avant import : agents reconnus, matricules inconnus, heures prévues et écarts. « Créer les fiches agent » ajoute les matricules inconnus avec le nom lu sur la pointeuse (à corriger ensuite).
 - Tableau du mois : heures pointées jour par jour, total de chaque semaine, total du mois, prévu des jours importés et écart. Écarts en rouge, week-ends et jours fériés grisés, « ? » quand un agent attendu manque dans un jour importé. Export vers Excel par copier-coller.
 - Un jour importé peut être supprimé ; un nouvel import du même jour remplace le précédent.
+- Un clic sur la case d'un agent la met en CP, un deuxième en HM1, un troisième revient à l'initial. Les heures pointées sont conservées ; les heures manquantes d'un jour CP ou HM1 ne comptent pas en écart.
+- Facturation machine, sous les équipes : pour ITON, SAMMT et ALPA, une ligne par machine. Les heures se tapent dans les cases (« 7,5 » ou « 7h30 »), avec totaux par jour, semaine, mois, site et général. Sites et machines : constantes `SITES` et `MACHINES` de `index.html`.
 
 ## Onglet Agents
 
@@ -25,4 +27,4 @@ L'enregistrement est automatique, sans compte ni verrou. Si un autre poste a mod
 
 ## Format du fichier
 
-`{ application: "suivi-heures", format, revision, modifie_le, parametres: { h: [dim…sam], feries }, agents: { id: {mat, nom, prenom, service (équipe), ord, archive} }, mois: { "AAAA-MM": { pt: { agentId: { date: { h, t, k } } } } } }`
+`{ application: "suivi-heures", format, revision, modifie_le, parametres: { h: [dim…sam], feries }, agents: { id: {mat, nom, prenom, service (équipe), ord, archive} }, mois: { "AAAA-MM": { pt: { agentId: { date: { h, t, k } } }, cd: { agentId: { date: code } }, mc: { "SITE|MACHINE": { date: heures } } } } }`
