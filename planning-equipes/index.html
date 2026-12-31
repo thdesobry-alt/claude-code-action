@@ -3071,8 +3071,27 @@
           t.commit();
         }
         /* ---------- Pointage : heures relevées par la pointeuse ---------- */
-        // mois.pt = { agentId: { date: { h: heures pointées, k: cause } } }
-        const ptOf = (id, ds) => S.months[ymOf(ds)]?.pt?.[id]?.[ds] || null;
+        // mois.pt = { agentId: { date: { h: heures pointées (décimales), t: valeur brute « 7,30 », k: cause } } }
+        // La pointeuse écrit heures,minutes : « 7,30 » = 7 h 30 = 7,5 h.
+        function hmToH(raw) {
+          const [H, M = "0"] = String(raw).split(/[,.]/);
+          const mm = M.length === 1 ? Number(M) * 10 : Number(M);
+          return mm < 60 ? Number(H) + mm / 60 : Number(H) + Number("0." + M);
+        }
+        const ptOf = (id, ds) => {
+          const p = S.months[ymOf(ds)]?.pt?.[id]?.[ds];
+          if (!p) return null;
+          if (p.t !== undefined) return p;
+          // Imports antérieurs (sans valeur brute) : la partie décimale était des minutes.
+          const H = Math.floor(p.h),
+            M = Math.round((p.h - H) * 100);
+          return { ...p, t: `${H},${pad2(M)}`, h: hmToH(`${H},${pad2(M)}`) };
+        };
+        const sameH = (a, b) => Math.abs(a - b) < 0.01;
+        const fmtHM = (raw) => {
+          const [H, M = "00"] = String(raw).split(/[,.]/);
+          return `${Number(H)}h${M.padEnd(2, "0")}`;
+        };
         // Matricule sans les zéros de tête : « 01532 » et « 1532 » désignent le même agent.
         const matKey = (m) =>
           String(m || "")
@@ -3109,9 +3128,8 @@
             lines.push({
               mat: m[1],
               name,
-              h: hm
-                ? Math.round(parseFloat(hm[1].replace(",", ".")) * 100) / 100
-                : 0,
+              h: hm ? hmToH(hm[1]) : 0,
+              t: hm ? hm[1].replace(".", ",") : "0,00",
               k: cm ? cm[1] : "",
               date,
             });
@@ -3145,7 +3163,11 @@
           await ensureMonths([...new Set(ok.map((r) => ymOf(r.ds)))]);
           const t = tx();
           for (const r of ok)
-            t.pt(r.a.id, r.ds, r.k ? { h: r.h, k: r.k } : { h: r.h });
+            t.pt(
+              r.a.id,
+              r.ds,
+              r.k ? { h: r.h, t: r.t, k: r.k } : { h: r.h, t: r.t },
+            );
           const days = [...new Set(ok.map((r) => r.ds))];
           S.pt = { text: "", date: "", manual: false };
           t.commit();
@@ -4031,13 +4053,13 @@
             /^\d{4}-\d\d-\d\d$/.test(r.ds || ""),
           );
           const diff = ok.filter(
-            (r) => r.plan !== null && r.plan !== r.h,
+            (r) => r.plan !== null && !sameH(r.plan, r.h),
           ).length;
           const already = ok.filter((r) => dateOk && ptOf(r.a.id, r.ds)).length;
           const body = rows
             .map((r) => {
-              const d = r.a && r.plan !== null && r.plan !== r.h;
-              return `<tr><td class="mono">${esc(r.mat)}</td><td>${esc(r.name)}</td><td>${r.a ? `${esc(fullName(r.a))} <span class="muted">· ${esc(groupShort(eqOn(r.a, r.ds || todayStr())))}</span>` : `<span style="color:var(--bad)">Matricule inconnu dans l'application</span>`}</td><td>${r.ds ? fmtShort(r.ds) : "—"}</td><td class="num">${r.plan === null ? "" : fmtH(r.plan)}</td><td class="num${d ? " ptdiff" : ""}"><b>${fmtH(r.h)}</b></td><td>${esc(r.k)}</td></tr>`;
+              const d = r.a && r.plan !== null && !sameH(r.plan, r.h);
+              return `<tr><td class="mono">${esc(r.mat)}</td><td>${esc(r.name)}</td><td>${r.a ? `${esc(fullName(r.a))} <span class="muted">· ${esc(groupShort(eqOn(r.a, r.ds || todayStr())))}</span>` : `<span style="color:var(--bad)">Matricule inconnu dans l'application</span>`}</td><td>${r.ds ? fmtShort(r.ds) : "—"}</td><td class="num">${r.plan === null ? "" : fmtH(r.plan)}</td><td class="num${d ? " ptdiff" : ""}" title="Pointeuse : ${esc(r.t)} = ${fmtHM(r.t)}"><b>${fmtH(r.h)}</b>${r.h % 1 ? ` <span class="muted">(${fmtHM(r.t)})</span>` : ""}</td><td>${esc(r.k)}</td></tr>`;
             })
             .join("");
           return `<div class="filebar" style="margin:4px 0 8px">
@@ -4097,7 +4119,7 @@
                   const plan = wd.reduce((x, d) => x + workedOn(a, d), 0);
                   return {
                     v: wd.length ? fmtH(h) : "",
-                    html: `<td class="num wk${wd.length && h !== plan ? " ptdiff" : ""}" title="Semaine ${isoWeek(c.wk)} (${fmtShort(c.wk)} – ${fmtShort(addDays(c.wk, 6))}) : ${wd.length} jour${wd.length > 1 ? "s" : ""} pointé${wd.length > 1 ? "s" : ""}, ${fmtH(h)} h pointées pour ${fmtH(plan)} h prévues">${wd.length ? fmtH(h) : ""}</td>`,
+                    html: `<td class="num wk${wd.length && !sameH(h, plan) ? " ptdiff" : ""}" title="Semaine ${isoWeek(c.wk)} (${fmtShort(c.wk)} – ${fmtShort(addDays(c.wk, 6))}) : ${wd.length} jour${wd.length > 1 ? "s" : ""} pointé${wd.length > 1 ? "s" : ""}, ${fmtH(h)} h pointées pour ${fmtH(plan)} h prévues">${wd.length ? fmtH(h) : ""}</td>`,
                   };
                 }
                 const p = ptOf(a.id, c.ds);
@@ -4113,7 +4135,7 @@
                 const plan = workedOn(a, c.ds);
                 return {
                   v: fmtH(p.h),
-                  html: `<td class="num${we}${p.h !== plan ? " ptdiff" : ""}" title="${fmtLong(c.ds)} : ${fmtH(p.h)} h pointées, ${fmtH(plan)} h prévues au planning${p.k ? ` · cause ${esc(p.k)}` : ""}">${p.h ? fmtH(p.h) : "0"}</td>`,
+                  html: `<td class="num${we}${!sameH(p.h, plan) ? " ptdiff" : ""}" title="${fmtLong(c.ds)} : ${fmtH(p.h)} h pointées (${fmtHM(p.t)}), ${fmtH(plan)} h prévues au planning${p.k ? ` · cause ${esc(p.k)}` : ""}">${p.h ? fmtH(p.h) : "0"}</td>`,
                 };
               });
               rows += `<tr><td class="mono">${esc(a.mat || "—")}</td><td>${esc(fullName(a))}</td>${cells.map((c) => c.html).join("")}<td class="num"><b>${imported.length ? fmtH(tot) : ""}</b></td></tr>`;
@@ -4140,7 +4162,7 @@
           return `<div style="display:flex;flex-direction:column;gap:16px">
       <div class="panel">
         <h2>Importer un pointage</h2>
-        <p class="note">Copiez l'export journalier de la pointeuse puis collez-le ici (Ctrl+V). La date est lue dans l'en-tête (« Data 16 12 2026 »), chaque ligne est rattachée à l'agent par son matricule (les zéros de tête sont ignorés) et les heures travaillées sont la colonne « Heur Trav » (« 12,00 ») ; une ligne sans heures compte 0 h. Le planning n'est pas modifié : les heures pointées sont enregistrées à part et comparées aux heures prévues.</p>
+        <p class="note">Copiez l'export journalier de la pointeuse puis collez-le ici (Ctrl+V). La date est lue dans l'en-tête (« Data 16 12 2026 »), chaque ligne est rattachée à l'agent par son matricule (les zéros de tête sont ignorés) et les heures travaillées sont la colonne « Heur Trav », en heures,minutes (« 7,30 » = 7 h 30 = 7,5 h) ; une ligne sans heures compte 0 h. Le planning n'est pas modifié : les heures pointées sont enregistrées à part et comparées aux heures prévues.</p>
         <textarea id="pt-text" class="ptpaste" spellcheck="false" placeholder="Collez ici l'export de la pointeuse…" ${ro}>${esc(st.text)}</textarea>
         <div class="addrow" style="margin-top:8px">
           <label>Date du pointage<input type="date" id="pt-date" value="${esc(st.date)}" ${ro}></label>
