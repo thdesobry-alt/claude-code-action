@@ -1270,7 +1270,9 @@
       /* Dates toujours visibles : le tableau défile dans son cadre. */
       .gridscroll {
         overflow: auto;
-        max-height: calc(100vh - 24px);
+        max-height: calc(
+          100vh - 80px
+        ); /* marges sous le tableau comprises : en bas de page, les dates restent à l'écran */
       }
       .ptgrid thead th {
         position: sticky;
@@ -1806,7 +1808,7 @@
         /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
         // { application, format, revision, modifie_le, parametres, agents: {id: agent}, mois: {"AAAA-MM": mois} }
         // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
-        const APP_VERSION = "31/12/2026 (e)";
+        const APP_VERSION = "31/12/2026 (f)";
         const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
         const PICK = {
