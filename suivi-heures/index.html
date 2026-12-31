@@ -1796,7 +1796,7 @@
         /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
         // { application, format, revision, modifie_le, parametres, agents: {id: agent}, mois: {"AAAA-MM": mois} }
         // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
-        const APP_VERSION = "31/12/2026 (h)";
+        const APP_VERSION = "31/12/2026 (i)";
         const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
         const PICK = {
@@ -2632,6 +2632,15 @@
           ];
           let rows = "",
             svc = null;
+          const sums = new Map(); // équipe -> { j: { date: heures }, tot, plan }
+          const addSum = (team, ds, day) => {
+            if (!sums.has(team)) sums.set(team, { j: {}, tot: 0, plan: 0 });
+            if (!day) return;
+            const t = sums.get(team);
+            t.j[ds] = (t.j[ds] || 0) + day.h;
+            t.tot += day.h;
+            t.plan += day.plan;
+          };
           for (const a of agents) {
             if ((a.service || "") !== svc) {
               svc = a.service || "";
@@ -2647,6 +2656,7 @@
               totPlan = 0;
             const cells = cols.map((c) => {
               const day = dayOf(a, c.ds);
+              addSum(a.service || "", c.ds, day);
               const fe = ferie(c.ds);
               const we = isWe(c.ds) || fe ? " we" : "";
               const click = S.canWrite
@@ -2687,6 +2697,28 @@
                 has ? fmtH(ec) : "",
               ].join("\t"),
             );
+          }
+          // Totaux du mois : une ligne par équipe, puis le total général (hors machines).
+          const sumRow = (cls, label, list) => {
+            const add = (f) => list.reduce((x, t) => x + (f(t) || 0), 0);
+            const has = list.some((t) => Object.keys(t.j).length);
+            const cells = cols.map((c) =>
+              list.some((t) => c.ds in t.j) ? fmtH(add((t) => t.j[c.ds])) : "",
+            );
+            const tot = add((t) => t.tot);
+            const plan = add((t) => t.plan);
+            const ec = tot - plan;
+            const end = has ? [fmtH(tot), fmtH(plan), fmtH(ec)] : ["", "", ""];
+            tsv.push(
+              ["", label, "", "TOTAL DU MOIS", ...cells, ...end].join("\t"),
+            );
+            return `<tr class="${cls}"><td></td><td><b>${esc(label)}</b></td>${cells.map((v, i) => `<td class="num${isWe(cols[i].ds) || ferie(cols[i].ds) ? " we" : ""}">${v}</td>`).join("")}<td class="num"><b>${end[0]}</b></td><td class="num">${end[1]}</td><td class="num${has && !sameH(ec, 0) ? " ptdiff" : ""}">${has && ec > 0 ? "+" : ""}${end[2]}</td></tr>`;
+          };
+          if (sums.size) {
+            rows += `<tr class="grp"><td colspan="${cols.length + 5}"><span style="position:sticky;left:5px">TOTAL DU MOIS <span class="muted" style="font-family:var(--f-body);font-size:13px;font-weight:500">hors machines</span></span></td></tr>`;
+            for (const [team, t] of sums)
+              rows += sumRow("sum", team || "Sans équipe", [t]);
+            rows += sumRow("site sum", "TOTAL", [...sums.values()]);
           }
           // Facturation machine : une ligne par machine, total du site sur la ligne du site.
           const mcVal = (keys, c) =>

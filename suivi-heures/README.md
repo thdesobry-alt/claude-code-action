@@ -17,6 +17,7 @@ L'enregistrement est automatique, sans compte ni verrou. Si un autre poste a mod
 - Un jour importé peut être supprimé ; un nouvel import du même jour remplace le précédent.
 - Un clic sur la case d'un agent la met en CP, un deuxième en HM1, un troisième revient à l'initial. Un jour en CP ou HM1 compte 0 h, sans écart ; le pointage éventuel reste en base et revient au troisième clic.
 - Équipes au forfait (case « Forfait » de l'onglet Agents, FORFAIT par défaut) : pas de pointage, 7 h remplies d'office chaque jour travaillé, réglables.
+- Total du mois, sous les équipes : une ligne par équipe puis le total général, hors machines.
 - Facturation machine, sous les équipes : pour ITON, SAMMT et ALPA, une ligne par machine. Les heures se tapent dans les cases (« 7,5 » ou « 7h30 »), avec totaux par jour, mois, site et général. Sites et machines : constantes `SITES` et `MACHINES` de `index.html`.
 - Les dates et les noms restent visibles au défilement ; la ligne et la colonne de la case survolée ou en cours de saisie sont en surbrillance.
 
