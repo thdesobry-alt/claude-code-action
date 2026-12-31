@@ -29,19 +29,18 @@ Application web (un seul fichier HTML) pour gérer le planning de 4 équipes de 
 
 `creer-raccourci.vbs` crée le raccourci PLANNING sur le Bureau avec une copie locale de l'icône (à lancer depuis le dossier partagé). `icone-planning.ico` (raccourci Windows, format BMP), `icone-planning.png` et `icone-planning.svg` : calendrier jour/nuit aux couleurs de l'application, aussi utilisé comme icône d'onglet.
 
-## Utilisation à plusieurs avec un fichier JSON partagé
+## Base de données : un fichier JSON partagé
 
 1. Placez `index.html` et `planning-data.json` dans un dossier partagé (lecteur réseau, OneDrive ou SharePoint synchronisé…).
-2. Chaque utilisateur ouvre `index.html` avec **Google Chrome** ou **Microsoft Edge**, indique son nom, puis « Ouvrir un fichier de planning… » et choisit `planning-data.json` (ensuite « Rouvrir » suffit).
-3. Le premier qui ouvre le fichier le modifie ; il est verrouillé à son nom. Les autres le voient en lecture seule, mis à jour toutes les 30 secondes, avec le nom de la personne qui l'utilise.
-4. En fin de travail, cliquez « Fermer et libérer le fichier ». Un verrou oublié expire 15 minutes après la fermeture de la page. « Prendre la main » permet de forcer, après confirmation.
-5. Chaque enregistrement relit d'abord le fichier : si quelqu'un d'autre l'a modifié entre-temps, rien n'est écrasé et l'application demande de recharger.
+2. Ouvrez `index.html` avec **Google Chrome** ou **Microsoft Edge**, cliquez « Connecter la base… » et choisissez `planning-data.json` (ou glissez-le sur la page). Les fois suivantes, un clic sur « Connecter » suffit.
+3. Chaque modification est enregistrée automatiquement. Il n'y a ni nom d'utilisateur, ni verrou, ni copie de sauvegarde.
+4. Avant chaque écriture, l'application relit le fichier : si un autre poste l'a modifié, sa version est rechargée et un message demande de refaire la dernière saisie. Un enregistrement en échec est retenté toutes les 20 secondes.
 
-**Mode compatibilité** : sur un poste où Chrome bloque à la lecture du fichier (étape 2/3), « Modifier en mode compatibilité… » lit le fichier de façon classique, puis demande de choisir le même fichier pour enregistrer. Le verrou est posé et libéré normalement ; l'affichage ne se rafraîchit pas tout seul.
+Sur un poste où le navigateur n'arrive pas à relire le fichier, l'application propose de le « Charger » de façon classique. Ce contrôle entre postes n'y fonctionne pas : ne pas modifier la base à deux en même temps.
 
-`planning-data.exemple.json` montre la structure du fichier (cycle, agents, mois). Le fichier réel `planning-data.json` contient des données personnelles et n'est pas versionné (`.gitignore`). Firefox et Safari ne peuvent que consulter le fichier.
+`planning-data.exemple.json` montre la structure du fichier (cycle, agents, mois). Le fichier réel `planning-data.json` contient des données personnelles et n'est pas versionné (`.gitignore`). Firefox et Safari ne sont pas pris en charge.
 
 ## Utilisation
 
 - `planning.html` est la source publiée comme artefact claude.ai : les données y sont enregistrées dans la base partagée de l'artefact.
-- `index.html` est la version autonome à ouvrir dans un navigateur : ses données sont dans le fichier JSON partagé décrit ci-dessus (ou, au choix, dans le navigateur seulement). Elle se régénère avec `./build.sh` après toute modification de `planning.html`.
+- `index.html` est la version autonome à ouvrir dans un navigateur : ses données sont dans le fichier JSON partagé décrit ci-dessus. Elle se régénère avec `./build.sh` après toute modification de `planning.html`.

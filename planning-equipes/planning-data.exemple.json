@@ -3,8 +3,6 @@
   "format": 1,
   "revision": 0,
   "modifie_le": null,
-  "modifie_par": null,
-  "verrou": null,
   "cycle": {
     "maxWeek": 48,
     "nightSplit": false,

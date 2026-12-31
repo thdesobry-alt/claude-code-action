@@ -1429,13 +1429,6 @@
         font-weight: 600;
         font-size: 14px;
       }
-      .compat {
-        border-top: 1px solid var(--line);
-        padding-top: 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
       .ordcell {
         display: flex;
         align-items: center;
@@ -1933,42 +1926,49 @@
           };
         }
 
-        /* ---------- Fichier JSON partagé (version autonome, Chrome ou Edge) ---------- */
-        // Structure du fichier : { application, format, revision, modifie_le, modifie_par,
-        // verrou: {par, session, depuis, actif} | null, cycle, agents: {id: agent}, mois: {"AAAA-MM": mois} }
-        const FILE_FORMAT = 1;
-        const APP_VERSION = "31/12/2026 (j)";
-        const LOCK_STALE_MS = 15 * 60 * 1000; // verrou abandonné après 15 min sans signe de vie
-        const HEARTBEAT_MS = 4 * 60 * 1000;
-        const POLL_MS = 30 * 1000;
-        const BACKUP_NAME = "planning-data-sauvegarde.json";
-        const backupKey = (h) => "sauvegarde:" + (h && h.name ? h.name : "");
-        const SESSION = Math.random().toString(36).slice(2, 10);
+        /* ---------- Base de données : un fichier JSON partagé (Chrome ou Edge) ---------- */
+        // { application, format, revision, modifie_le, cycle, polyvalence, agents: {id: agent}, mois: {"AAAA-MM": mois} }
+        // Pas de verrou : avant chaque écriture, la révision du fichier est comparée à la dernière lue.
+        const APP_VERSION = "31/12/2026 (k)";
+        const POLL_MS = 20 * 1000;
         const FS_OK = typeof window.showOpenFilePicker === "function";
+        const PICK = {
+          types: [
+            {
+              description: "Base du planning des équipes (JSON)",
+              accept: { "application/json": [".json"] },
+            },
+          ],
+        };
         const emptyFile = () => ({
           application: "planning-equipes",
-          format: FILE_FORMAT,
+          format: 1,
           revision: 0,
           modifie_le: null,
-          modifie_par: null,
-          verrou: null,
           cycle: null,
           polyvalence: null,
           agents: {},
           mois: {},
         });
-        function normalizeFile(o) {
-          if (
-            !o ||
-            typeof o !== "object" ||
-            o.application !== "planning-equipes"
-          )
+        function parseBase(txt) {
+          if (!txt.trim()) return emptyFile();
+          let o;
+          try {
+            o = JSON.parse(txt);
+          } catch {
+            throw new Error(
+              "Ce fichier est illisible (JSON incomplet ou abîmé).",
+            );
+          }
+          if (!o || o.application !== "planning-equipes")
             throw new Error(
               "Ce fichier n'est pas une base de planning des équipes.",
             );
+          // Champs de l'ancienne version (nom d'utilisateur et verrou), devenus inutiles.
+          const { verrou, modifie_par, ...rest } = o;
           return {
             ...emptyFile(),
-            ...o,
+            ...rest,
             agents: o.agents || {},
             mois: o.mois || {},
           };
@@ -1976,21 +1976,18 @@
         // Chemins de l'application <-> emplacements dans le fichier.
         function fileSlot(data, path) {
           const [col, id] = path.split("/");
-          if (col === "config" && id === "cycle") return [data, "cycle"];
-          if (col === "config" && id === "poly") return [data, "polyvalence"];
-          if (col === "agents") return [data.agents, id];
-          if (col === "mois") return [data.mois, id];
-          return [null, null];
+          if (path === "config/cycle") return [data, "cycle"];
+          if (path === "config/poly") return [data, "polyvalence"];
+          return [data[col], id];
         }
-        const lockAlive = (v) =>
-          v && v.actif && Date.now() - Date.parse(v.actif) < LOCK_STALE_MS;
-        const fmtTime = (iso) => {
-          const d = new Date(iso);
-          return `${d.toLocaleDateString("fr-FR")} à ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
-        };
+        const withTimeout = (p, ms, why) =>
+          Promise.race([
+            p,
+            new Promise((_, rej) => setTimeout(() => rej(new Error(why)), ms)),
+          ]);
 
-        // Mémorise le dernier fichier ouvert (IndexedDB) pour le rouvrir en un clic.
-        function idb(mode, value, key = "fichier") {
+        // Mémorise la dernière base connectée (IndexedDB) pour la proposer en un clic.
+        function idb(mode, value) {
           return new Promise((resolve) => {
             setTimeout(() => resolve(null), 3000); // ne jamais bloquer l'ouverture
             try {
@@ -2005,7 +2002,10 @@
                   );
                   const st = tr.objectStore("kv");
                   tr.oncomplete = tr.onabort = () => rq.result.close();
-                  const r = mode === "get" ? st.get(key) : st.put(value, key);
+                  const r =
+                    mode === "get"
+                      ? st.get("fichier")
+                      : st.put(value, "fichier");
                   r.onsuccess = () =>
                     resolve(mode === "get" ? r.result || null : true);
                   r.onerror = () => resolve(null);
@@ -2019,717 +2019,292 @@
           });
         }
 
-        function fileStore(handle, initial, me, writable) {
-          let data = initial;
+        // compat : ce poste ne sait pas relire le fichier par l'accès direct, on ne fait qu'y écrire.
+        function fileStore(handle, data, compat) {
           let known = data.revision || 0;
           let lastMod = 0;
-          let saving = Promise.resolve();
           let timer = null;
-          let skipCheck = false;
-          let lastWrite = 0;
+          let dirty = false;
+          let busy = false;
           const subs = new Set();
           const notify = () => setTimeout(() => subs.forEach((f) => f()), 0);
+          const watch = (f) => {
+            subs.add(f);
+            f();
+            return () => subs.delete(f);
+          };
+          async function read() {
+            const f = await withTimeout(
+              handle.getFile(),
+              12000,
+              "la base ne répond pas",
+            );
+            const txt = await withTimeout(
+              f.text(),
+              12000,
+              "la base ne répond pas",
+            );
+            return { mod: f.lastModified, base: parseBase(txt) };
+          }
+          const adopt = (r) => {
+            data = r.base;
+            known = data.revision || 0;
+            lastMod = r.mod;
+            notify();
+          };
           const st = {
-            kind: "file",
             handle,
-            me,
-            writable,
+            compat,
             status: "",
-            get data() {
-              return data;
-            },
+            error: "",
             newId: () => Math.random().toString(36).slice(2, 12),
-            watchCol(col, cb) {
-              const f = () =>
-                cb(
-                  Object.entries(col === "agents" ? data.agents : {}).map(
-                    ([id, v]) => ({ id, ...v }),
-                  ),
-                );
-              subs.add(f);
-              f();
-              return () => subs.delete(f);
-            },
-            watchDoc(path, cb) {
-              const f = () => {
+            pending: () => dirty || busy,
+            watchCol: (col, cb) =>
+              watch(() =>
+                cb(Object.entries(data[col]).map(([id, v]) => ({ id, ...v }))),
+              ),
+            watchDoc: (path, cb) =>
+              watch(() => {
                 const [o, k] = fileSlot(data, path);
-                cb((o && o[k]) || null);
-              };
-              subs.add(f);
-              f();
-              return () => subs.delete(f);
-            },
+                cb(o[k] || null);
+              }),
             async get(path) {
               const [o, k] = fileSlot(data, path);
-              return (o && o[k]) || null;
+              return o[k] || null;
             },
             async set(path, v) {
-              if (!st.writable) throw { code: "invalid_argument" };
+              if (!S.canWrite) return toast("Base ouverte en lecture seule");
               const [o, k] = fileSlot(data, path);
-              if (!o) return;
               o[k] = clone(v);
-              notify();
-              schedule();
+              changed();
             },
             async del(path) {
-              if (!st.writable) throw { code: "invalid_argument" };
+              if (!S.canWrite) return toast("Base ouverte en lecture seule");
               const [o, k] = fileSlot(data, path);
-              if (o) delete o[k];
-              notify();
-              schedule();
+              delete o[k];
+              changed();
             },
-            save: () => (saving = saving.then(writeNow)),
-            async release() {
-              if (!st.writable) return;
-              clearTimeout(timer);
-              if (data.verrou && data.verrou.session === SESSION)
-                data.verrou = null;
-              await (saving = saving.then(() => writeNow(true)));
-              st.writable = false;
-            },
-            async takeOver(fresh) {
-              if (!fresh) {
-                const cur = await readFile();
-                data = cur;
-                known = cur.revision || 0;
-              }
-              skipCheck = true;
-              data.verrou = {
-                par: me,
-                session: SESSION,
-                depuis: new Date().toISOString(),
-                actif: new Date().toISOString(),
-              };
-              st.writable = true;
-              notify();
-              await st.save();
-            },
-            async refresh() {
-              if (st.compat) return false;
-              const f = await handle.getFile();
-              if (f.lastModified === lastMod) return false;
-              lastMod = f.lastModified;
-              data = normalizeFile(JSON.parse(await f.text()));
-              known = data.revision || 0;
-              notify();
-              return true;
-            },
+            save,
           };
-          async function readFile() {
-            // Mode compatibilité : le poste ne sait pas relire le fichier par l'accès direct ;
-            // on se fie au contenu chargé (le verrou protège des autres utilisateurs).
-            if (st.compat) return clone({ ...data, revision: known });
-            const f = await handle.getFile();
-            lastMod = f.lastModified;
-            const txt = await f.text();
-            return txt.trim() ? normalizeFile(JSON.parse(txt)) : emptyFile();
-          }
-          let dirty = false;
-          function schedule() {
+          function changed() {
             dirty = true;
+            notify();
             clearTimeout(timer);
             st.status = "Enregistrement…";
             fileBanner();
-            timer = setTimeout(() => st.save(), 400);
+            timer = setTimeout(save, 400);
           }
-          async function writeNow(releasing) {
-            if (!st.writable) return;
+          async function save() {
+            if (!dirty || busy) return;
+            busy = true;
+            clearTimeout(timer);
             try {
-              // Quelqu'un d'autre a-t-il écrit depuis notre dernière lecture ?
-              const cur = await readFile();
-              const mine = cur.verrou && cur.verrou.session === SESSION;
-              const check = !skipCheck;
-              skipCheck = false;
-              if (
-                check &&
-                ((cur.revision || 0) !== known ||
-                  (cur.verrou && !mine && lockAlive(cur.verrou)))
-              ) {
-                st.writable = false;
-                S.canWrite = false;
-                st.status = `Modifications non enregistrées : le fichier a été modifié par ${cur.modifie_par || cur.verrou?.par || "un autre utilisateur"}${cur.modifie_le ? " le " + fmtTime(cur.modifie_le) : ""}. Rechargez le fichier.`;
-                st.conflict = true;
-                fileBanner();
-                render();
-                return;
-              }
-              // Sauvegarde : la version actuelle du fichier (avant-dernière après cet enregistrement).
-              // (uniquement quand les données changent, pas lors du simple maintien du verrou)
-              if (dirty && st.backup && (cur.revision || 0) > 0) {
-                try {
-                  const bw = await st.backup.createWritable();
-                  await bw.write(
-                    JSON.stringify({ ...cur, verrou: null }, null, 1),
-                  );
-                  await bw.close();
-                  st.backupAt = new Date();
-                  st.backupErr = "";
-                } catch (e) {
-                  st.backupErr =
-                    "Sauvegarde impossible : " +
-                    (e && e.message ? e.message : "accès refusé");
+              if (!compat) {
+                const cur = await read();
+                if ((cur.base.revision || 0) !== known) {
+                  // Un autre poste a écrit entre-temps : on reprend sa version, sans l'écraser.
+                  dirty = false;
+                  adopt(cur);
+                  st.status = "";
+                  st.error =
+                    "La base a été modifiée depuis un autre poste : elle vient d'être rechargée et votre dernière saisie n'a pas été enregistrée. Vérifiez-la et refaites-la si besoin.";
+                  return;
                 }
               }
-              dirty = false;
-              const now = new Date().toISOString();
-              data.revision = known + 1;
-              data.modifie_le = now;
-              data.modifie_par = me;
-              if (!releasing)
-                data.verrou = {
-                  ...(data.verrou || {
-                    par: me,
-                    session: SESSION,
-                    depuis: now,
-                  }),
-                  actif: now,
-                };
-              const w = await handle.createWritable();
-              await w.write(JSON.stringify(data, null, 1));
-              await w.close();
-              known = data.revision;
-              lastWrite = Date.now();
-              st.okAt = lastWrite;
-              if (!st.compat) lastMod = (await handle.getFile()).lastModified;
+              const out = {
+                ...data,
+                revision: known + 1,
+                modifie_le: new Date().toISOString(),
+              };
+              const txt = JSON.stringify(out, null, 1);
+              dirty = false; // une saisie pendant l'écriture relance un enregistrement
+              try {
+                await withTimeout(
+                  (async () => {
+                    const w = await handle.createWritable();
+                    await w.write(txt);
+                    await w.close();
+                  })(),
+                  20000,
+                  "l'écriture ne répond pas",
+                );
+              } catch (e) {
+                dirty = true;
+                throw e;
+              }
+              known = data.revision = out.revision;
+              data.modifie_le = out.modifie_le;
+              st.error = "";
               st.status = `Enregistré à ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
             } catch (e) {
-              st.status =
-                "Échec de l'enregistrement dans le fichier : " +
-                (e && e.message ? e.message : "accès refusé") +
-                ". Vos dernières modifications ne sont pas sauvegardées.";
+              st.status = "";
+              st.error = `Enregistrement impossible (${(e && e.message) || "accès refusé"}). Nouvel essai automatique : ne fermez pas la page.`;
+            } finally {
+              busy = false;
+              fileBanner();
+              if (dirty && !st.error) timer = setTimeout(save, 400);
             }
-            fileBanner();
           }
-          // Écriture : signe de vie régulier pour garder le verrou. Lecture seule : relit le fichier.
-          setInterval(() => {
-            if (st.conflict) return;
-            if (st.writable) {
-              if (Date.now() - lastWrite > HEARTBEAT_MS) st.save();
-            } else
-              st.refresh()
-                .then((ch) => ch && fileBanner())
-                .catch(() => {});
+          // Relit la base si un autre poste l'a modifiée ; réessaie un enregistrement en échec.
+          setInterval(async () => {
+            if (dirty) return save();
+            if (busy || compat) return;
+            // Ne pas redessiner la page pendant une saisie : le contrôle avant écriture suffit.
+            if (document.activeElement?.matches("input, textarea, select"))
+              return;
+            try {
+              const f = await handle.getFile();
+              if (f.lastModified === lastMod) return;
+              const r = await read();
+              if (dirty || busy) return;
+              if ((r.base.revision || 0) !== known) adopt(r);
+              else lastMod = r.mod;
+            } catch {}
           }, POLL_MS);
-          addEventListener("pagehide", () => {
-            if (st.writable && data.verrou && data.verrou.session === SESSION)
-              st.release();
-          });
           return st;
         }
-
-        // Ouvre un fichier : vérifie le verrou, puis le prend si possible.
-        const withTimeout = (p, ms, why) =>
-          Promise.race([
-            p,
-            new Promise((_, rej) => setTimeout(() => rej(new Error(why)), ms)),
-          ]);
-        async function openFile(
-          handle,
-          { force = false, create = null, granted = null } = {},
-        ) {
-          const me = S.me;
-          const perm = async (mode) => {
-            if (!handle.queryPermission) return true;
-            if ((await handle.queryPermission({ mode })) === "granted")
-              return true;
-            return (await handle.requestPermission({ mode })) === "granted";
-          };
-          // Une seule demande d'autorisation (lecture + écriture) ; à défaut, lecture seule.
-          S.openStep = "1/3 — autorisation d'accès au fichier (Chrome)";
-          S.connectMsg = `Étape ${S.openStep}… Si Chrome affiche une demande, cliquez sur « Modifier le fichier » ou « Autoriser ».`;
-          render();
-          const rw = await withTimeout(
-            granted
-              ? Promise.resolve(granted === "granted")
-              : perm("readwrite"),
-            20000,
-            "Chrome n'a pas répondu à la demande d'autorisation (étape 1/3). Cliquez sur l'icône de fichier à droite de la barre d'adresse et choisissez « Autoriser », ou utilisez « Ouvrir un fichier de planning… ».",
-          );
-          if (!rw && !(await perm("read")))
-            throw new Error(
-              "Le navigateur n'a pas donné accès au fichier. Cliquez sur « Ouvrir un fichier de planning… » et choisissez-le.",
-            );
-          let data;
-          if (create) data = create;
-          else {
-            S.openStep = "2/3 — lecture du fichier";
-            S.connectMsg = `Étape ${S.openStep} « ${handle.name} »…`;
-            render();
-            let txt;
-            try {
-              txt = await withTimeout(
-                handle.getFile().then((f) => f.text()),
-                12000,
-                "READ_TIMEOUT",
-              );
-            } catch (e) {
-              // Accès mémorisé inutilisable (fichier remplacé, déplacé, lecteur réseau) :
-              // on l'oublie pour repasser par l'explorateur de fichiers.
-              S.lastHandle = null;
-              idb("put", null);
-              if (e && e.message === "READ_TIMEOUT") {
-                // Contournement : on garde cet accès pour écrire, et on lira le fichier de façon classique.
-                if (rw) S.compatHandle = handle;
-                throw new Error(
-                  rw
-                    ? `Sur ce poste, Chrome n'arrive pas à lire « ${handle.name} » directement (étape 2/3). Cliquez sur « Charger ${handle.name} (lecture classique)… » ci-dessus et choisissez le même fichier : les enregistrements se feront directement dedans.`
-                    : `Chrome n'arrive pas à lire « ${handle.name} » (étape 2/3). Cliquez sur « Ouvrir un fichier de planning… » et rechoisissez le fichier dans votre dossier partagé.`,
-                );
-              }
-              throw e;
-            }
-            data = txt.trim() ? normalizeFile(JSON.parse(txt)) : emptyFile();
-          }
-          const v = data.verrou;
-          const busy = v && v.par !== me && lockAlive(v) && !force;
-          let writable = !busy && rw;
-          const st = fileStore(handle, data, me, false);
-          idb("put", handle);
-          const bh = await idb("get", null, backupKey(handle));
-          if (bh) {
-            try {
-              if (
-                !bh.queryPermission ||
-                (await bh.queryPermission({ mode: "readwrite" })) === "granted"
-              )
-                st.backup = bh;
-              else st.backupPending = bh;
-            } catch {
-              st.backupPending = bh;
-            }
-          }
-          return { st, busy: busy ? v : null, writable };
-        }
+        addEventListener("beforeunload", (ev) => {
+          if (S.store && S.store.pending()) ev.preventDefault();
+        });
 
         function fileBanner() {
           const b = $("#banner");
           const st = S.store;
-          if (!st || st.kind !== "file") return;
+          if (!st) return;
           b.hidden = false;
-          const name = esc(st.handle.name || "fichier");
-          const d = st.data;
-          if (st.writable) {
-            const hm = (d) =>
-              d.toLocaleTimeString("fr-FR", {
-                hour: "2-digit",
-                minute: "2-digit",
-              });
-            const bk = st.backupErr
-              ? `<span class="over">${esc(st.backupErr)}</span> <button class="btn sm" data-act="fbackup">Choisir le fichier de sauvegarde</button>`
-              : st.backup
-                ? `<span class="muted">Sauvegarde de la version précédente : ${esc(st.backup.name)}${st.backupAt ? ` (mise à jour à ${hm(st.backupAt)})` : ""}</span>`
-                : st.backupPending
-                  ? `<span class="over">Sauvegarde en pause.</span> <button class="btn sm primary" data-act="fbackup">Réactiver la sauvegarde</button>`
-                  : `<span class="over">Aucune sauvegarde.</span> <button class="btn sm primary" data-act="fbackup">Activer la sauvegarde (${BACKUP_NAME})</button>`;
-            b.innerHTML = `<div class="filebar"><span><b>${name}</b> · ouvert par vous (${esc(st.me)})${st.compat ? " en mode compatibilité" : ""} · les autres utilisateurs le voient en lecture seule · <span class="muted">${esc(st.status || "")}</span></span><button class="btn sm" data-act="fclose">Fermer et libérer le fichier</button></div><div class="filebar" style="margin-top:6px;justify-content:flex-start">${bk}</div>`;
-          } else if (st.conflict) {
-            b.innerHTML = `<div class="filebar warnbar"><span>${esc(st.status)}</span><button class="btn sm primary" data-act="freload">Recharger le fichier</button></div>`;
-          } else {
-            const v = d.verrou;
-            const who =
-              v && lockAlive(v)
-                ? `utilisé par <b>${esc(v.par)}</b> depuis le ${fmtTime(v.depuis)}`
-                : "libre";
-            b.innerHTML = `<div class="filebar warnbar"><span><b>${name}</b> · lecture seule · fichier ${who}${d.modifie_le ? ` · dernière modification par ${esc(d.modifie_par || "?")} le ${fmtTime(d.modifie_le)}` : ""}. L'affichage se met à jour tout seul.</span>${
-              S.forceAsk
-                ? `<span class="confirm">Prendre la main ? Les modifications en cours de ${esc(v?.par || "l'autre utilisateur")} non enregistrées seront perdues.<button class="btn sm danger" data-act="fforce">Oui, prendre la main</button><button class="btn sm" data-act="fforceno">Non</button></span>`
-                : st.handle.createWritable
-                  ? `<button class="btn sm primary" data-act="ftake">${v && lockAlive(v) ? "Prendre la main" : "Modifier le planning"}</button>`
-                  : ""
-            }</div>`;
-          }
+          b.innerHTML = `<div class="filebar${st.error ? " warnbar" : ""}"><span>Base connectée : <b>${esc(st.handle.name)}</b>${S.canWrite ? "" : " · lecture seule"}${st.compat ? " · lecture directe impossible sur ce poste : ne modifiez pas la base à deux en même temps" : ""}${st.status ? ` · <span class="muted">${esc(st.status)}</span>` : ""}${st.error ? `<br><span class="over">${esc(st.error)}</span>` : ""}</span><button class="btn sm" data-act="dbclose">Déconnecter</button></div>`;
         }
 
         function viewConnect() {
-          const me = esc(S.me || "");
+          const dis = S.opening ? "disabled" : "";
+          if (!FS_OK)
+            return `<div class="panel connect"><h2>Connecter la base de données</h2><p>Ce navigateur ne sait pas enregistrer dans un fichier. Ouvrez cette page avec <b>Google Chrome</b> ou <b>Microsoft Edge</b> sur ordinateur.</p></div>`;
           const last = S.lastHandle;
           return `<div class="panel connect">
-        <h2>Ouvrir la base du planning</h2>
-        <p>Le planning est enregistré dans un fichier <b>.json</b> placé dans un dossier partagé (lecteur réseau, OneDrive, SharePoint…). Une seule personne à la fois peut le modifier ; les autres le consultent en lecture seule et peuvent reprendre la main quand il est libéré.</p>
-        <label class="field">Votre nom (affiché aux autres utilisateurs)<input type="text" id="me-name" value="${me}" placeholder="ex. Thomas D." autocomplete="name"></label>
-        ${
-          FS_OK
-            ? `<div class="choices">
-          ${last ? `<button class="btn primary" data-act="freopen" ${S.opening ? "disabled" : ""}>Rouvrir « ${esc(last.name)} »</button>` : ""}
-          <button class="btn ${last ? "" : "primary"}" data-act="fopen" ${S.opening ? "disabled" : ""}>Ouvrir un fichier de planning…</button>
-          <button class="btn" data-act="fnew" ${S.opening ? "disabled" : ""}>Créer un nouveau fichier…</button>
-        </div>
-        <p class="note"><b>Astuce :</b> vous pouvez aussi <b>glisser le fichier planning-data.json</b> depuis l'explorateur Windows sur cette page pour l'ouvrir.</p>
-        <p class="note">« Créer un nouveau fichier » reprend les données déjà saisies dans ce navigateur, s'il y en a. À chaque enregistrement, la version précédente est copiée dans <b>${BACKUP_NAME}</b> (à activer une fois, dans le même dossier). Pour revenir en arrière, ouvrez ce fichier de sauvegarde.</p>`
-            : `<p class="banner">Ce navigateur ne sait pas enregistrer directement dans un fichier. Utilisez <b>Google Chrome</b> ou <b>Microsoft Edge</b> sur ordinateur pour modifier le planning. Ici, vous pouvez seulement le consulter.</p>
-        <div class="choices"><label class="btn">Consulter un fichier de planning…<input type="file" id="ro-file" accept=".json,application/json" hidden></label></div>`
-        }
-        <p class="note">Sans fichier, vous pouvez aussi <button class="linkbtn" data-act="flocal">travailler dans ce navigateur uniquement</button> (données non partagées).</p>
-        ${
-          FS_OK
-            ? `<div class="compat"><p class="note"><b>Si l'ouverture bloque sur ce poste (étape 2/3)</b> :</p>
-          ${
-            S.compatHandle && !S.compatData
-              ? `<div class="choices"><label class="btn primary">Charger ${esc(S.compatHandle.name)} (lecture classique)…<input type="file" id="compat-file" accept=".json,application/json" hidden></label><button class="btn" data-act="fcompatno">Annuler</button></div>
-          <p class="note">Choisissez le même fichier <b>${esc(S.compatHandle.name)}</b> dans le dossier partagé. Il est lu de façon classique (ce qui fonctionne sur ce poste), puis les enregistrements se font directement dans le fichier.</p>`
-              : S.compatData
-                ? `<p>Fichier lu : <b>${esc(S.compatName)}</b>. Étape 2 : cliquez ci-dessous, retournez dans le même dossier, sélectionnez <b>${esc(S.compatName)}</b> et confirmez « Remplacer ». Ce choix sert uniquement à enregistrer.</p>
-          <div class="choices"><button class="btn primary" data-act="fcompat2">Choisir le fichier où enregistrer…</button><button class="btn" data-act="fcompatno">Annuler</button></div>`
-                : `<div class="choices"><label class="btn">Modifier en mode compatibilité…<input type="file" id="compat-file" accept=".json,application/json" hidden></label><label class="btn">Consulter en lecture seule…<input type="file" id="ro-file" accept=".json,application/json" hidden></label></div>
-          <p class="note">Le mode compatibilité lit le fichier de façon classique puis vous demande où enregistrer (choisissez le même fichier). L'affichage ne se met pas à jour tout seul : fermez et libérez le fichier en fin de travail.</p>`
-          }</div>`
-            : ""
-        }
-        <div class="compat"><p class="note"><b>Réinitialiser ce poste</b> : oublie le fichier mémorisé (« Rouvrir »), la sauvegarde associée et les préférences de ce PC. Le fichier de planning partagé n'est pas touché.</p>
-          <div class="choices">${
-            S.resetAsk
-              ? `<span class="confirm">Réinitialiser ce poste ?<button class="btn sm danger" data-act="freset">Oui, réinitialiser</button><button class="btn sm" data-act="fresetno">Non</button></span>`
-              : `<button class="btn sm" data-act="fresetask">Réinitialiser ce poste…</button>`
-          }</div></div>
-        <p class="note">Version de l'application : ${APP_VERSION} · ${esc((navigator.userAgent.match(/(Edg|Chrome)\/[\d.]+/) || ["navigateur inconnu"])[0])}</p>
-        ${S.connectMsg ? `<p class="banner">${esc(S.connectMsg)}</p>` : ""}
-        ${S.connectErr ? `<p class="over">${esc(S.connectErr)}</p>` : ""}
-      </div>`;
+            <h2>Connecter la base de données</h2>
+            <p>Choisissez le fichier <b>planning-data.json</b>, ou glissez-le sur cette page.</p>
+            <div class="choices">
+              ${last ? `<button class="btn primary" data-act="dblast" ${dis}>Connecter « ${esc(last.name)} »</button>` : ""}
+              <button class="btn ${last ? "" : "primary"}" data-act="dbopen" ${dis}>${last ? "Choisir une autre base…" : "Connecter la base…"}</button>
+              <button class="btn ghost" data-act="dbnew" ${dis}>Créer une base vierge…</button>
+            </div>
+            ${S.opening ? `<p class="banner">Connexion en cours… Si le navigateur demande l'autorisation de modifier le fichier, acceptez.</p>` : ""}
+            ${S.connectErr ? `<p class="over">${esc(S.connectErr)}</p>` : ""}
+            ${S.compatHandle ? `<div class="choices"><label class="btn primary">Charger ${esc(S.compatHandle.name)}…<input type="file" id="compat-file" accept=".json,application/json" hidden></label></div>` : ""}
+            ${S.connectErr ? `<p class="note">Si le problème persiste, <button class="linkbtn" data-act="dbreset">réinitialisez ce poste</button> (oublie la base mémorisée, sans toucher au fichier) puis relancez complètement le navigateur.</p>` : ""}
+            <p class="note">Version ${APP_VERSION}</p>
+          </div>`;
         }
 
-        async function fileAction(act, dropped = null) {
-          // Une seule ouverture à la fois : un second clic pendant la demande de Chrome
-          // peut laisser la première demande sans réponse.
-          if (S.opening && /^f(open|new|reopen|drop)$/.test(act)) {
-            toast(
-              "Ouverture déjà en cours : répondez à la demande de Chrome et patientez.",
-            );
-            return;
-          }
-          const nameEl = $("#me-name");
-          if (nameEl) {
-            S.me = nameEl.value.trim();
-            uiSet({ me: S.me });
-          }
+        async function connectBase(handle, create) {
+          S.opening = true;
           S.connectErr = "";
+          S.compatHandle = null;
+          render();
           try {
-            if (act === "fclose") {
-              await S.store.release();
-              location.reload();
-              return;
-            }
-            if (act === "freload") {
-              location.reload();
-              return;
-            }
-            if (act === "fbackup") {
-              const st = S.store;
-              let bh = null;
-              if (st.backupPending && !st.backupErr) {
-                const p = st.backupPending.requestPermission
-                  ? await st.backupPending.requestPermission({
-                      mode: "readwrite",
-                    })
-                  : "granted";
-                if (p === "granted") bh = st.backupPending;
-              }
-              if (!bh) {
-                const opts = {
-                  suggestedName: BACKUP_NAME,
-                  types: [
-                    {
-                      description: "Sauvegarde du planning (JSON)",
-                      accept: { "application/json": [".json"] },
-                    },
-                  ],
-                };
-                try {
-                  bh = await showSaveFilePicker({
-                    ...opts,
-                    startIn: st.handle,
-                  });
-                } catch (e) {
-                  if (e && e.name === "AbortError") throw e;
-                  bh = await showSaveFilePicker(opts);
-                }
-              }
-              if (await bh.isSameEntry?.(st.handle))
-                throw new Error(
-                  "La sauvegarde doit être un autre fichier que le planning.",
-                );
-              st.backup = bh;
-              st.backupPending = null;
-              st.backupErr = "";
-              await idb("put", bh, backupKey(st.handle));
-              // Première copie : l'état actuel du fichier sur le disque.
-              const f = await st.handle.getFile();
-              const txt = await f.text();
-              if (txt.trim()) {
-                const cur = normalizeFile(JSON.parse(txt));
-                const bw = await bh.createWritable();
-                await bw.write(
-                  JSON.stringify({ ...cur, verrou: null }, null, 1),
-                );
-                await bw.close();
-                st.backupAt = new Date();
-              }
-              toast("Sauvegarde activée : " + bh.name);
-              fileBanner();
-              return;
-            }
-            if (act === "fresetask" || act === "fresetno") {
-              S.resetAsk = act === "fresetask";
-              render();
-              return;
-            }
-            if (act === "freset") {
-              // Efface la mémoire de l'application sur ce poste (accès au fichier, sauvegarde, préférences).
-              // Les données locales « dans ce navigateur uniquement » sont conservées.
-              try {
-                localStorage.removeItem(LS_UI);
-              } catch {}
-              S.lastHandle = null;
-              await new Promise((done) => {
-                try {
-                  const rq = indexedDB.deleteDatabase("planning-equipes");
-                  rq.onsuccess = rq.onerror = rq.onblocked = () => done();
-                } catch {
-                  done();
-                }
-                setTimeout(done, 2000);
-              });
-              toast("Poste réinitialisé : la page va se recharger.");
-              setTimeout(() => location.reload(), 900);
-              return;
-            }
-            if (act === "fcompatno") {
-              S.compatData = null;
-              S.compatHandle = null;
-              render();
-              return;
-            }
-            if (act === "fcompat2") {
-              if (!S.me) {
-                S.connectErr =
-                  "Indiquez votre nom : il permet aux autres utilisateurs de savoir qui modifie le planning.";
-                render();
-                return;
-              }
-              const data = S.compatData;
-              const v = data.verrou;
-              if (v && v.par !== S.me && lockAlive(v)) {
-                S.connectErr = `Le planning est en cours de modification par ${v.par} depuis le ${fmtTime(v.depuis)} : attendez qu'il soit libéré, ou consultez-le en lecture seule.`;
-                render();
-                return;
-              }
-              const handle =
-                S.compatHandle ||
-                (await showSaveFilePicker({
-                  suggestedName: S.compatName,
-                  types: [
-                    {
-                      description: "Planning (JSON)",
-                      accept: { "application/json": [".json"] },
-                    },
-                  ],
-                }));
-              const st = fileStore(handle, data, S.me, false);
-              st.compat = true;
-              S.compatData = null;
-              S.compatHandle = null;
-              S.canWrite = false;
-              startStore(st);
-              st.status = "Mode compatibilité : prise de la main…";
-              fileBanner();
-              try {
-                await withTimeout(
-                  st.takeOver(true),
-                  20000,
-                  "l'écriture dans le fichier ne répond pas",
-                );
-              } catch (e) {
-                st.status = e.message;
-              }
-              if (st.okAt) {
-                S.canWrite = true;
-                toast("Mode compatibilité : vous pouvez modifier le planning.");
-              } else {
-                st.writable = false;
-                $("#banner").innerHTML =
-                  `<div class="filebar warnbar"><span><b>${esc(handle.name)}</b> · lecture seule : ce poste ne parvient pas non plus à écrire dans le fichier (${esc(st.status || "erreur")}). Le problème vient de l'accès de ce poste au lecteur réseau : à faire vérifier par le service informatique.</span></div>`;
-              }
-              fileBanner();
-              render();
-              return;
-            }
-            if (act === "fforceno") {
-              S.forceAsk = false;
-              fileBanner();
-              return;
-            }
-            if (act === "ftake" || act === "fforce") {
-              const st = S.store;
-              await st.refresh().catch(() => {});
-              const v = st.data.verrou;
-              if (act === "ftake" && v && v.par !== S.me && lockAlive(v)) {
-                S.forceAsk = true;
-                fileBanner();
-                return;
-              }
-              S.forceAsk = false;
-              if (
-                st.handle.requestPermission &&
-                (await st.handle.requestPermission({ mode: "readwrite" })) !==
-                  "granted"
-              )
-                throw new Error("Écriture dans le fichier refusée.");
-              await st.takeOver();
-              S.canWrite = true;
-              fileBanner();
-              render();
-              return;
-            }
-            if (act === "flocal") {
-              startStore(localStore());
-              const b = $("#banner");
-              b.hidden = false;
-              b.textContent =
-                "Données enregistrées dans ce navigateur uniquement (non partagées). Rechargez la page pour ouvrir un fichier de planning.";
-              return;
-            }
-            if (!S.me) {
-              S.connectErr =
-                "Indiquez votre nom : il permet aux autres utilisateurs de savoir qui modifie le planning.";
-              render();
-              return;
-            }
-            let handle,
-              create = null;
-            if (act === "freopen") handle = S.lastHandle;
-            if (act === "fdrop") handle = dropped;
-            if (act === "fopen")
-              [handle] = await showOpenFilePicker({
-                types: [
-                  {
-                    description: "Planning (JSON)",
-                    accept: { "application/json": [".json"] },
-                  },
-                ],
-              });
-            if (act === "fnew") {
-              handle = await showSaveFilePicker({
-                suggestedName: "planning-data.json",
-                types: [
-                  {
-                    description: "Planning (JSON)",
-                    accept: { "application/json": [".json"] },
-                  },
-                ],
-              });
-              create = emptyFile();
-              const loc = localStore();
-              const agents = await new Promise((r) =>
-                loc.watchCol("agents", r),
-              );
-              agents.forEach(({ id, ...a }) => (create.agents[id] = a));
-              create.cycle = await loc.get("config/cycle");
-              for (const k of Object.keys(
-                localStorage.getItem("planning-equipes-data-v1")
-                  ? JSON.parse(localStorage.getItem("planning-equipes-data-v1"))
-                  : {},
-              ))
-                if (k.startsWith("mois/"))
-                  create.mois[k.slice(5)] = await loc.get(k);
-            }
-            if (!handle) return;
-            // Comme l'application Arrêt technique : demande d'écriture directe, tant que le clic
-            // (ou le glisser-déposer) de l'utilisateur est encore valable.
-            let granted = null;
-            if (!create && handle.requestPermission) {
-              try {
-                granted = await handle.requestPermission({ mode: "readwrite" });
-              } catch (e) {
-                if (
-                  e &&
-                  (e.name === "NotFoundError" || e.name === "NotReadableError")
+            // Demandé tout de suite, tant que le clic de l'utilisateur est encore valable.
+            const perm = handle.requestPermission
+              ? await withTimeout(
+                  handle.requestPermission({ mode: "readwrite" }),
+                  60000,
+                  "Le navigateur n'a pas reçu de réponse à la demande d'autorisation. Réessayez et acceptez.",
                 )
-                  throw e;
-                granted = null;
-              }
-              if (granted === "denied") {
-                S.connectErr =
-                  "Chrome refuse la modification du fichier sans la demander : soit « Ne pas autoriser » a été choisi une fois sur ce PC, soit le service informatique bloque l'écriture de fichiers. Ouvrez chrome://settings/content/fileEditing dans la barre d'adresse, retirez cette page de « Non autorisé » (ou choisissez « Les sites peuvent demander à modifier des fichiers »), rechargez puis réessayez.";
-                render();
-                return;
-              }
-            }
-            S.opening = true;
-            // Message d'attente : la demande d'autorisation de Chrome peut être discrète
-            // (petite icône dans la barre d'adresse) ; au bout de 15 s, on propose l'autre bouton.
-            S.connectMsg = `Ouverture de « ${handle.name} »… Si le navigateur demande l'autorisation d'accéder au fichier (fenêtre ou icône en haut à droite de la barre d'adresse), cliquez sur « Autoriser » ou « Modifier le fichier ».`;
-            render();
-            const slow = setTimeout(() => {
-              if (S.store) return;
-              S.opening = false;
-              S.connectMsg = "";
-              S.connectErr = `Le fichier ne s'ouvre pas : blocage à l'étape ${S.openStep || "?"}. Cliquez sur « Ouvrir un fichier de planning… » et choisissez « ${handle.name} » dans votre dossier partagé.`;
-              render();
-            }, 60000);
-            let res;
-            try {
-              res = await openFile(handle, { create, granted });
-            } finally {
-              clearTimeout(slow);
-              S.connectMsg = "";
-              S.opening = false;
-            }
-            const { st, busy, writable } = res;
-            // Le planning s'affiche tout de suite (lecture), puis on prend la main pour écrire.
-            S.canWrite = false;
-            startStore(st);
-            fileBanner();
-            if (busy)
-              toast(
-                `Planning utilisé par ${busy.par} : ouverture en lecture seule.`,
-              );
-            if (writable) {
-              S.openStep = "3/3 — prise de la main (écriture)";
-              st.status = "Étape 3/3 : prise de la main sur le fichier…";
-              fileBanner();
+              : "granted";
+            let data = emptyFile();
+            if (!create) {
+              let txt;
               try {
-                await withTimeout(
-                  st.takeOver(!!create),
-                  20000,
-                  "l'écriture dans le fichier ne répond pas",
+                txt = await withTimeout(
+                  handle.getFile().then((f) => f.text()),
+                  12000,
+                  "READ_TIMEOUT",
                 );
               } catch (e) {
-                st.status = e.message;
-              }
-              if (st.okAt) {
-                S.canWrite = true;
-              } else {
-                st.writable = false;
-                S.canWrite = false;
-                toast(
-                  "Ouvert en lecture seule : impossible d'écrire dans le fichier.",
+                S.lastHandle = null;
+                idb("put", null);
+                if (e.message !== "READ_TIMEOUT") throw e;
+                if (perm === "granted") S.compatHandle = handle;
+                throw new Error(
+                  `Sur ce poste, le navigateur n'arrive pas à lire « ${handle.name} » directement.${S.compatHandle ? " Cliquez sur « Charger » et choisissez le même fichier." : ""}`,
                 );
-                const b = $("#banner");
-                b.innerHTML = `<div class="filebar warnbar"><span><b>${esc(st.handle.name)}</b> · lecture seule : impossible d'enregistrer dans ce fichier (${esc(st.status || "erreur inconnue")}). Vérifiez que le fichier n'est pas en lecture seule et que le dossier partagé autorise l'écriture, puis rechargez la page.</span></div>`;
-                render();
-                return;
               }
-              fileBanner();
-              render();
+              data = parseBase(txt);
             }
+            await idb("put", handle);
+            startStore(fileStore(handle, data, false), perm === "granted");
+            if (create) await S.store.set("config/cycle", DEFAULT_CYCLE);
           } catch (e) {
-            if (e && e.name === "AbortError") return;
-            if (S.store) {
-              toast(e && e.message ? e.message : "Opération impossible.");
-              return;
-            }
             S.connectErr =
-              e && e.name === "NotReadableError"
-                ? "Le fichier ne peut pas être lu (NotReadableError). S'il est dans OneDrive ou Teams, clic droit sur le fichier, « Toujours conserver sur cet appareil ». Sinon fermez complètement Chrome (toutes les fenêtres) et réessayez, ou glissez le fichier sur la page."
-                : e && e.name === "NotFoundError"
-                  ? "Le fichier n'est plus à l'emplacement mémorisé (déplacé, renommé ou remplacé). Cliquez sur « Ouvrir un fichier de planning… » et choisissez-le à nouveau."
-                  : e && e.name === "NotAllowedError"
-                    ? "Accès au fichier refusé par le navigateur. Cliquez sur « Ouvrir un fichier de planning… » et choisissez-le à nouveau."
-                    : e && e.message
-                      ? e.message
-                      : "Impossible d'ouvrir le fichier.";
+              e.name === "NotFoundError"
+                ? "Le fichier n'est plus à cet emplacement (déplacé ou renommé). Choisissez-le à nouveau."
+                : e.name === "NotReadableError"
+                  ? "Le fichier ne peut pas être lu. Vérifiez l'accès au dossier partagé et réessayez."
+                  : e.name === "NotAllowedError"
+                    ? "Accès au fichier refusé. Choisissez-le à nouveau et acceptez la demande du navigateur."
+                    : e.message || "Connexion impossible.";
+          } finally {
+            S.opening = false;
             render();
           }
         }
+        async function dbAction(act) {
+          if (act === "dbclose") {
+            await S.store.save();
+            // S'il reste une saisie non enregistrée, le navigateur demande confirmation.
+            location.reload();
+            return;
+          }
+          if (act === "dbreset") {
+            S.lastHandle = null;
+            await idb("put", null);
+            location.reload();
+            return;
+          }
+          if (S.opening) return;
+          try {
+            if (act === "dblast") await connectBase(S.lastHandle);
+            else if (act === "dbopen")
+              await connectBase((await showOpenFilePicker(PICK))[0]);
+            else if (act === "dbnew")
+              await connectBase(
+                await showSaveFilePicker({
+                  ...PICK,
+                  suggestedName: "planning-data-nouvelle-base.json",
+                }),
+                true,
+              );
+          } catch (e) {
+            if (e && e.name === "AbortError") return; // choix annulé
+            S.connectErr = (e && e.message) || "Connexion impossible.";
+            render();
+          }
+        }
+        document.addEventListener("dragover", (ev) => {
+          if (S.connect && !S.store) ev.preventDefault();
+        });
+        document.addEventListener("drop", async (ev) => {
+          if (!S.connect || S.store) return;
+          ev.preventDefault();
+          const it = [...ev.dataTransfer.items].find((i) => i.kind === "file");
+          if (!it || !it.getAsFileSystemHandle || S.opening) return;
+          const h = await it.getAsFileSystemHandle();
+          if (h && h.kind === "file") await connectBase(h);
+        });
+        // Lecture classique, quand l'accès direct ne sait pas relire le fichier.
+        document.addEventListener("change", async (ev) => {
+          const f = ev.target.id === "compat-file" && ev.target.files[0];
+          if (!f) return;
+          const h = S.compatHandle;
+          try {
+            if (f.name !== h.name)
+              throw new Error(`Choisissez le même fichier « ${h.name} ».`);
+            const data = parseBase(await f.text());
+            startStore(fileStore(h, data, true), true);
+          } catch (e) {
+            S.connectErr = e.message;
+            render();
+          }
+        });
 
         /* ---------- État ---------- */
         const now = todayStr();
@@ -3686,7 +3261,11 @@
           const scroll = $(".gridwrap")
             ? { l: $(".gridwrap").scrollLeft, t: $(".gridwrap").scrollTop }
             : null;
-          if (S.connect && !S.store) {
+          // Avant la connexion à la base, seul l'écran de connexion est affiché.
+          const off = S.connect && !S.store;
+          for (const el of [$(".monthnav"), $(".tabs"), $("#rot")])
+            el.hidden = off;
+          if (off) {
             v.innerHTML = viewConnect();
             return;
           }
@@ -4681,13 +4260,8 @@
         /* ---------- Événements ---------- */
         document.addEventListener("click", async (ev) => {
           const b = ev.target.closest("[data-act]");
-          if (
-            b &&
-            /^f(open|new|reopen|close|reload|take|force|forceno|local|backup|compat2|compatno|resetask|resetno|reset)$/.test(
-              b.dataset.act,
-            )
-          ) {
-            await fileAction(b.dataset.act);
+          if (b && /^db/.test(b.dataset.act)) {
+            await dbAction(b.dataset.act);
             return;
           }
           if (!b) return;
@@ -5710,14 +5284,14 @@
           } else {
             // Version autonome : la base est un fichier JSON partagé.
             S.connect = true;
-            S.me = uiGet().me || "";
             S.lastHandle = FS_OK ? await idb("get") : null;
             render();
             return;
           }
           startStore(S.store);
         }
-        function startStore(store) {
+        function startStore(store, canWrite = S.canWrite) {
+          S.canWrite = canWrite;
           S.store = store;
           S.store.watchCol("agents", (list) => {
             S.agents = list.filter((a) => GROUPS.includes(a.eq));
@@ -5735,91 +5309,9 @@
             render();
           });
           watchMonths();
+          if (store.handle) fileBanner();
           render();
         }
-        // Glisser-déposer du fichier JSON sur l'écran d'ouverture : accès neuf au fichier, lecture et écriture.
-        document.addEventListener("dragover", (ev) => {
-          if (
-            S.connect &&
-            !S.store &&
-            [...(ev.dataTransfer?.items || [])].some((i) => i.kind === "file")
-          )
-            ev.preventDefault();
-        });
-        document.addEventListener("drop", async (ev) => {
-          if (!S.connect || S.store) return;
-          const it = [...(ev.dataTransfer?.items || [])].find(
-            (i) => i.kind === "file",
-          );
-          if (!it) return;
-          ev.preventDefault();
-          const name = ev.dataTransfer.files[0]?.name || "";
-          if (!/\.json$/i.test(name)) {
-            toast("Déposez le fichier planning-data.json.");
-            return;
-          }
-          if (typeof it.getAsFileSystemHandle !== "function") {
-            toast(
-              "Ce navigateur ne permet pas d'écrire dans un fichier déposé : utilisez Chrome ou Edge.",
-            );
-            return;
-          }
-          try {
-            const fh = await it.getAsFileSystemHandle();
-            if (fh && fh.kind === "file") await fileAction("fdrop", fh);
-          } catch (e) {
-            S.connectErr = (e && e.message) || "Fichier déposé inutilisable.";
-            render();
-          }
-        });
-        // Le nom saisi est gardé à chaque frappe (l'écran d'ouverture peut se redessiner).
-        document.addEventListener("input", (ev) => {
-          if (ev.target.id !== "me-name") return;
-          S.me = ev.target.value.trim();
-          uiSet({ me: S.me });
-        });
-        // Mode compatibilité, étape 1 : lecture classique du fichier.
-        document.addEventListener("change", async (ev) => {
-          if (ev.target.id !== "compat-file" || !ev.target.files[0]) return;
-          try {
-            const f = ev.target.files[0];
-            S.compatData = normalizeFile(JSON.parse(await f.text()));
-            S.compatName = f.name;
-            S.connectErr = "";
-            if (S.compatHandle) {
-              if (f.name !== S.compatHandle.name) {
-                S.compatData = null;
-                S.connectErr = `Choisissez le même fichier « ${S.compatHandle.name} » (vous avez choisi « ${f.name} »).`;
-                render();
-                return;
-              }
-              await fileAction("fcompat2");
-              return;
-            }
-          } catch (e) {
-            S.connectErr = e.message || "Fichier illisible.";
-          }
-          render();
-        });
-        // Consultation seule d'un fichier choisi (navigateurs sans écriture directe).
-        document.addEventListener("change", async (ev) => {
-          if (ev.target.id !== "ro-file" || !ev.target.files[0]) return;
-          try {
-            const data = normalizeFile(
-              JSON.parse(await ev.target.files[0].text()),
-            );
-            const fake = {
-              name: ev.target.files[0].name,
-              getFile: async () => ev.target.files[0],
-            };
-            S.canWrite = false;
-            startStore(fileStore(fake, data, S.me || "", false));
-            fileBanner();
-          } catch (e) {
-            S.connectErr = e.message || "Fichier illisible.";
-            render();
-          }
-        });
         boot();
       })();
     </script>
